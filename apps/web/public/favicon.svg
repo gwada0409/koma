@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Koma">
+  <rect x="0" y="0" width="64" height="64" rx="15" ry="15" fill="#EAE4DC" />
+  <g fill="none" stroke="#1C1917" stroke-width="3.2" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M11 21 V11 H21" />
+    <path d="M43 11 H53 V21" />
+    <path d="M11 43 V53 H21" />
+    <path d="M43 53 H53 V43" />
+  </g>
+  <path fill="#1C1917" d="M22 19.5 H26.9 V44.5 H22 Z M26.9 30.8 L36 19.5 H41.8 L31.6 31.6 L42.3 44.5 H36.3 L28.3 34.6 L26.9 36.3 Z" />
+</svg>

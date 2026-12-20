@@ -31,6 +31,13 @@ export const api = {
     jsonFetch<EventRecord>(`/api/events/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   activateEvent: (id: string) =>
     jsonFetch<EventRecord>(`/api/events/${id}/activate`, { method: 'POST' }),
+  uploadWelcomeBg: async (file: File): Promise<{ url: string }> => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch('/api/events/upload-bg', { method: 'POST', body: fd });
+    if (!res.ok) throw new Error('Background upload failed');
+    return res.json();
+  },
 
   // Templates
   listTemplates: (onlyEnabled = false) =>

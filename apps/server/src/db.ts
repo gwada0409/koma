@@ -17,6 +17,13 @@ ensureDataDirs();
 export const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
+function ensureColumn(table: string, column: string, definition: string): void {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
+  }
+}
+
 export function initDatabase(): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS events (
@@ -28,6 +35,12 @@ export function initDatabase(): void {
       welcome_subtitle TEXT NOT NULL DEFAULT 'Step in, choose a frame, and take home a keepsake print.',
       event_date_label TEXT NOT NULL DEFAULT '',
       welcome_bg_path TEXT,
+      accent_color TEXT NOT NULL DEFAULT '',
+      font_style TEXT NOT NULL DEFAULT 'editorial',
+      start_button_text TEXT NOT NULL DEFAULT 'Tap to Begin',
+      footer_text TEXT NOT NULL DEFAULT 'Koma Self-Photobooth',
+      show_koma_logo INTEGER NOT NULL DEFAULT 1,
+      show_sample_cards INTEGER NOT NULL DEFAULT 1,
       countdown_sec INTEGER NOT NULL DEFAULT 3,
       max_copies INTEGER NOT NULL DEFAULT 2,
       reset_timeout_sec INTEGER NOT NULL DEFAULT 20,
@@ -86,6 +99,14 @@ export function initDatabase(): void {
     );
   `);
 
+  // Safe migrations for existing Windows koma.db databases
+  ensureColumn('events', 'accent_color', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('events', 'font_style', "TEXT NOT NULL DEFAULT 'editorial'");
+  ensureColumn('events', 'start_button_text', "TEXT NOT NULL DEFAULT 'Tap to Begin'");
+  ensureColumn('events', 'footer_text', "TEXT NOT NULL DEFAULT 'Koma Self-Photobooth'");
+  ensureColumn('events', 'show_koma_logo', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('events', 'show_sample_cards', 'INTEGER NOT NULL DEFAULT 1');
+
   seedDefaults();
 }
 
@@ -98,7 +119,8 @@ function seedDefaults(): void {
     autoTile2x6: 'true',
     paperUsed: '0',
     paperLimit: '50',
-    publicBaseUrl: ''
+    publicBaseUrl: '',
+    operatorTheme: 'ivory'
   };
   const upsertSetting = db.prepare('INSERT OR IGNORE INTO app_settings (key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(defaultSettings)) {
@@ -237,7 +259,8 @@ export function getSettings(): AppSettings {
     autoTile2x6: map.autoTile2x6 !== 'false',
     paperUsed: Number(map.paperUsed || 0),
     paperLimit: Number(map.paperLimit || 50),
-    publicBaseUrl: map.publicBaseUrl || ''
+    publicBaseUrl: map.publicBaseUrl || '',
+    operatorTheme: (map.operatorTheme as AppSettings['operatorTheme']) || 'ivory'
   };
 }
 
@@ -261,7 +284,13 @@ function mapEvent(row: any): EventRecord {
     welcomeTitle: row.welcome_title,
     welcomeSubtitle: row.welcome_subtitle,
     eventDateLabel: row.event_date_label,
-    welcomeBgPath: row.welcome_bg_path,
+    welcomeBgPath: row.welcome_bg_path ?? null,
+    accentColor: row.accent_color ?? '',
+    fontStyle: (row.font_style as EventRecord['fontStyle']) || 'editorial',
+    startButtonText: row.start_button_text || 'Tap to Begin',
+    footerText: row.footer_text || 'Koma Self-Photobooth',
+    showKomaLogo: row.show_koma_logo === undefined ? true : Boolean(row.show_koma_logo),
+    showSampleCards: row.show_sample_cards === undefined ? true : Boolean(row.show_sample_cards),
     countdownSec: row.countdown_sec,
     maxCopies: row.max_copies,
     resetTimeoutSec: row.reset_timeout_sec,
@@ -295,9 +324,10 @@ export function createEvent(input: Partial<EventRecord> & { name: string }): Eve
   const now = new Date().toISOString();
   db.prepare(`
     INSERT INTO events (
-      id, name, slug, mood, welcome_title, welcome_subtitle, event_date_label,
+      id, name, slug, mood, welcome_title, welcome_subtitle, event_date_label, welcome_bg_path,
+      accent_color, font_style, start_button_text, footer_text, show_koma_logo, show_sample_cards,
       countdown_sec, max_copies, reset_timeout_sec, allow_filters_retake, qr_enabled, is_active, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
   `).run(
     id,
     input.name,
@@ -306,6 +336,13 @@ export function createEvent(input: Partial<EventRecord> & { name: string }): Eve
     input.welcomeTitle || input.name,
     input.welcomeSubtitle || 'Step in, choose a frame, and take home a keepsake print.',
     input.eventDateLabel || new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }).toUpperCase(),
+    input.welcomeBgPath ?? null,
+    input.accentColor ?? '',
+    input.fontStyle || 'editorial',
+    input.startButtonText || 'Tap to Begin',
+    input.footerText || 'Koma Self-Photobooth',
+    input.showKomaLogo === false ? 0 : 1,
+    input.showSampleCards === false ? 0 : 1,
     input.countdownSec ?? 3,
     input.maxCopies ?? 2,
     input.resetTimeoutSec ?? 20,
@@ -322,7 +359,8 @@ export function updateEvent(id: string, patch: Partial<EventRecord>): EventRecor
   const merged = { ...existing, ...patch };
   db.prepare(`
     UPDATE events SET
-      name = ?, mood = ?, welcome_title = ?, welcome_subtitle = ?, event_date_label = ?,
+      name = ?, mood = ?, welcome_title = ?, welcome_subtitle = ?, event_date_label = ?, welcome_bg_path = ?,
+      accent_color = ?, font_style = ?, start_button_text = ?, footer_text = ?, show_koma_logo = ?, show_sample_cards = ?,
       countdown_sec = ?, max_copies = ?, reset_timeout_sec = ?, allow_filters_retake = ?, qr_enabled = ?
     WHERE id = ?
   `).run(
@@ -331,6 +369,13 @@ export function updateEvent(id: string, patch: Partial<EventRecord>): EventRecor
     merged.welcomeTitle,
     merged.welcomeSubtitle,
     merged.eventDateLabel,
+    merged.welcomeBgPath ?? null,
+    merged.accentColor ?? '',
+    merged.fontStyle || 'editorial',
+    merged.startButtonText || 'Tap to Begin',
+    merged.footerText || 'Koma Self-Photobooth',
+    merged.showKomaLogo ? 1 : 0,
+    merged.showSampleCards ? 1 : 0,
     merged.countdownSec,
     merged.maxCopies,
     merged.resetTimeoutSec,

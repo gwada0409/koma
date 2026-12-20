@@ -27,6 +27,99 @@
   --k-mat: #171717;
 }
 
+.kiosk-sand {
+  --k-bg: #EFE9E0;
+  --k-surface: #FAF7F2;
+  --k-surface-soft: #E5DDD2;
+  --k-border: #DDD4C7;
+  --k-ink: #231F1D;
+  --k-muted: #766D66;
+  --k-btn-bg: #231F1D;
+  --k-btn-fg: #FAF7F2;
+  --k-mat: #E7E0D5;
+}
+
+.kiosk-blush {
+  --k-bg: #F7EFEF;
+  --k-surface: #FFFBFB;
+  --k-surface-soft: #EFE3E3;
+  --k-border: #E6D5D5;
+  --k-ink: #2A1F21;
+  --k-muted: #826E71;
+  --k-btn-bg: #2A1F21;
+  --k-btn-fg: #FFFBFB;
+  --k-mat: #EFE4E4;
+}
+
+.kiosk-sage {
+  --k-bg: #EDF0EC;
+  --k-surface: #FAFCFA;
+  --k-surface-soft: #E1E7E0;
+  --k-border: #D2DBD0;
+  --k-ink: #1D2620;
+  --k-muted: #657369;
+  --k-btn-bg: #1D2620;
+  --k-btn-fg: #FAFCFA;
+  --k-mat: #E2E8E0;
+}
+
+/* Koma Operator Dashboard Themes */
+.op-ivory {
+  color-scheme: light;
+  --op-bg: #F8F6F2;
+  --op-surface: #FFFFFF;
+  --op-surface-alt: #F4F1EC;
+  --op-hover: #EFECE6;
+  --op-mat: #EFECE6;
+  --op-border: #E5DFD5;
+  --op-ink: #1C1917;
+  --op-muted: #78716C;
+  --op-accent: #1C1917;
+  --op-accent-fg: #FAF8F5;
+}
+
+.op-sand {
+  color-scheme: light;
+  --op-bg: #EFE9E0;
+  --op-surface: #FAF7F2;
+  --op-surface-alt: #EAE2D6;
+  --op-hover: #E3D9CB;
+  --op-mat: #E4DCD0;
+  --op-border: #D8CEBF;
+  --op-ink: #231F1D;
+  --op-muted: #736961;
+  --op-accent: #231F1D;
+  --op-accent-fg: #FAF7F2;
+}
+
+.op-obsidian {
+  color-scheme: dark;
+  --op-bg: #111111;
+  --op-surface: #1A1A1A;
+  --op-surface-alt: #242424;
+  --op-hover: #2C2C2C;
+  --op-mat: #161616;
+  --op-border: #2E2E2E;
+  --op-ink: #F5F2ED;
+  --op-muted: #9E9890;
+  --op-accent: #F5F2ED;
+  --op-accent-fg: #111111;
+}
+
+.op-slate {
+  color-scheme: dark;
+  --op-bg: #0F172A;
+  --op-surface: #1E293B;
+  --op-surface-alt: #273549;
+  --op-hover: #334155;
+  --op-mat: #162032;
+  --op-border: #334155;
+  --op-ink: #F1F5F9;
+  --op-muted: #94A3B8;
+  --op-accent: #F1F5F9;
+  --op-accent-fg: #0F172A;
+}
+
 @keyframes flashAnim {
   0% { opacity: 0.96; }
   100% { opacity: 0; }

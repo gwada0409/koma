@@ -1,4 +1,8 @@
-export type KioskMood = 'ivory' | 'obsidian';
+export type KioskMood = 'ivory' | 'obsidian' | 'sand' | 'blush' | 'sage';
+
+export type OperatorTheme = 'ivory' | 'sand' | 'obsidian' | 'slate';
+
+export type KioskFontStyle = 'editorial' | 'modern' | 'minimal';
 
 export type PaperType = '4r_portrait' | '4r_landscape' | 'strip_2x6';
 
@@ -82,6 +86,12 @@ export interface EventRecord {
   welcomeSubtitle: string;
   eventDateLabel: string;
   welcomeBgPath?: string | null;
+  accentColor: string;
+  fontStyle: KioskFontStyle;
+  startButtonText: string;
+  footerText: string;
+  showKomaLogo: boolean;
+  showSampleCards: boolean;
   countdownSec: number;
   maxCopies: number;
   resetTimeoutSec: number;
@@ -152,4 +162,5 @@ export interface AppSettings {
   paperUsed: number;
   paperLimit: number;
   publicBaseUrl: string;
+  operatorTheme: OperatorTheme;
 }

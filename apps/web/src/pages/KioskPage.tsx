@@ -10,10 +10,21 @@ import {
   TemplateRecord
 } from '@koma/shared';
 import { api } from '../api';
+import { KomaLogo } from '../components/KomaLogo';
 import { TemplatePreview } from '../components/TemplatePreview';
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
+}
+
+function getContrastText(hex: string): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '#FAF8F5';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62 ? '#1C1917' : '#FAF8F5';
 }
 
 export const KioskPage: React.FC = () => {
@@ -188,7 +199,26 @@ export const KioskPage: React.FC = () => {
     }
   };
 
-  const moodClass = event?.mood === 'obsidian' ? 'kiosk-obsidian' : 'kiosk-ivory';
+  const moodClass = `kiosk-${event?.mood || 'ivory'}`;
+  const isDarkMood = event?.mood === 'obsidian';
+  const headingClass =
+    event?.fontStyle === 'modern'
+      ? 'font-sans font-semibold tracking-tight'
+      : event?.fontStyle === 'minimal'
+      ? 'font-sans font-light uppercase tracking-[0.18em]'
+      : 'font-editorial font-normal tracking-tight';
+
+  const rootStyle: React.CSSProperties = {
+    backgroundColor: 'var(--k-bg)',
+    color: 'var(--k-ink)',
+    ...(event?.accentColor
+      ? ({
+          '--k-btn-bg': event.accentColor,
+          '--k-btn-fg': getContrastText(event.accentColor)
+        } as React.CSSProperties)
+      : {})
+  };
+
   const totalSlots = selectedTemplate?.layout.slots.length ?? 0;
   const activeSlotNum =
     retakeSlotIndex !== null
@@ -197,15 +227,35 @@ export const KioskPage: React.FC = () => {
 
   return (
     <div
-      className={`${moodClass} min-h-screen flex flex-col justify-between transition-colors duration-300`}
-      style={{ backgroundColor: 'var(--k-bg)', color: 'var(--k-ink)' }}
+      className={`${moodClass} relative min-h-screen flex flex-col justify-between transition-colors duration-300 overflow-x-hidden`}
+      style={rootStyle}
     >
+      {/* Welcome Background Image (only on Welcome screen) */}
+      {step === 'welcome' && !boothState?.paused && event?.welcomeBgPath && (
+        <>
+          <img
+            src={event.welcomeBgPath}
+            alt=""
+            className="pointer-events-none fixed inset-0 w-full h-full object-cover z-0"
+          />
+          <div
+            className="pointer-events-none fixed inset-0 z-0"
+            style={{
+              backgroundColor: isDarkMood
+                ? 'rgba(18, 18, 18, 0.58)'
+                : 'rgba(248, 246, 242, 0.68)'
+            }}
+          />
+        </>
+      )}
+
       {/* Subtle Top Header */}
       <header
-        className="flex items-center justify-between px-6 sm:px-10 py-4 text-xs"
+        className="relative z-10 flex items-center justify-between px-6 sm:px-10 py-4 text-xs"
         style={{ color: 'var(--k-muted)' }}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <KomaLogo variant="mark" className="w-5 h-5" />
           <span className="tracking-[0.22em] uppercase font-medium" style={{ color: 'var(--k-ink)' }}>
             Koma
           </span>
@@ -230,11 +280,9 @@ export const KioskPage: React.FC = () => {
 
       {/* PAUSED STANDBY OVERLAY */}
       {boothState?.paused ? (
-        <main className="flex-1 flex flex-col items-center justify-center text-center px-6 py-12 gap-4">
-          <p className="text-xs uppercase tracking-[0.24em]" style={{ color: 'var(--k-muted)' }}>
-            Koma Studio
-          </p>
-          <h1 className="font-editorial text-4xl sm:text-5xl font-normal">We’ll Be Right Back</h1>
+        <main className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-6 py-12 gap-4">
+          <KomaLogo variant="full" className="w-36 h-auto opacity-85" />
+          <h1 className={`${headingClass} text-4xl sm:text-5xl`}>We’ll Be Right Back</h1>
           <p className="text-sm max-w-sm" style={{ color: 'var(--k-muted)' }}>
             Our operator is refilling photo paper and will resume the booth in just a moment.
           </p>
@@ -243,12 +291,16 @@ export const KioskPage: React.FC = () => {
         <>
           {/* 1. WELCOME SCREEN */}
           {step === 'welcome' && (
-            <main className="flex-1 flex flex-col items-center justify-center text-center px-6 py-8 gap-9">
+            <main className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-6 py-8 gap-8">
+              {event?.showKomaLogo !== false && (
+                <KomaLogo variant="full" className="w-36 sm:w-44 h-auto opacity-90" />
+              )}
+
               <div className="space-y-3 max-w-lg">
                 <p className="text-xs uppercase tracking-[0.26em]" style={{ color: 'var(--k-muted)' }}>
                   {event?.eventDateLabel || 'KOMA STUDIO BOOTH'}
                 </p>
-                <h1 className="font-editorial text-5xl sm:text-6xl font-normal tracking-tight">
+                <h1 className={`${headingClass} text-5xl sm:text-6xl`}>
                   {event?.welcomeTitle || 'Welcome'}
                 </h1>
                 <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--k-muted)' }}>
@@ -257,29 +309,31 @@ export const KioskPage: React.FC = () => {
               </div>
 
               {/* Minimalist Floating Keepsake Preview */}
-              <div className="float-slow flex items-center justify-center gap-4 py-1">
-                <div className="w-16 sm:w-20 bg-white p-1.5 rounded-sm shadow-md border border-stone-200/80 -rotate-6 flex flex-col gap-1">
-                  <div className="h-10 rounded-[1px] bg-gradient-to-br from-stone-300 via-stone-200 to-amber-100" />
-                  <div className="h-10 rounded-[1px] bg-gradient-to-br from-stone-400/70 via-stone-200 to-stone-100" />
-                  <div className="h-10 rounded-[1px] bg-gradient-to-br from-amber-200/70 via-stone-200 to-stone-100" />
-                  <div className="pt-1 text-center text-stone-400 font-editorial text-[10px]">KOMA</div>
-                </div>
-                <div className="w-28 sm:w-36 bg-white p-2 rounded-sm shadow-lg border border-stone-200/80 z-10 flex flex-col gap-1.5">
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <div className="h-16 rounded-[1px] bg-gradient-to-br from-amber-100 via-stone-200 to-stone-300" />
-                    <div className="h-16 rounded-[1px] bg-gradient-to-br from-stone-300 via-neutral-200 to-stone-100" />
-                    <div className="h-16 rounded-[1px] bg-gradient-to-br from-stone-200 via-amber-100/70 to-stone-300" />
-                    <div className="h-16 rounded-[1px] bg-gradient-to-br from-neutral-300 via-stone-200 to-amber-50" />
+              {event?.showSampleCards !== false && (
+                <div className="float-slow flex items-center justify-center gap-4 py-1">
+                  <div className="w-16 sm:w-20 bg-white p-1.5 rounded-sm shadow-md border border-stone-200/80 -rotate-6 flex flex-col gap-1">
+                    <div className="h-10 rounded-[1px] bg-gradient-to-br from-stone-300 via-stone-200 to-amber-100" />
+                    <div className="h-10 rounded-[1px] bg-gradient-to-br from-stone-400/70 via-stone-200 to-stone-100" />
+                    <div className="h-10 rounded-[1px] bg-gradient-to-br from-amber-200/70 via-stone-200 to-stone-100" />
+                    <div className="pt-1 text-center text-stone-400 font-editorial text-[10px]">KOMA</div>
                   </div>
-                  <div className="pt-1 text-center font-editorial text-xs text-stone-800 truncate">
-                    {event?.welcomeTitle || 'Koma'}
+                  <div className="w-28 sm:w-36 bg-white p-2 rounded-sm shadow-lg border border-stone-200/80 z-10 flex flex-col gap-1.5">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <div className="h-16 rounded-[1px] bg-gradient-to-br from-amber-100 via-stone-200 to-stone-300" />
+                      <div className="h-16 rounded-[1px] bg-gradient-to-br from-stone-300 via-neutral-200 to-stone-100" />
+                      <div className="h-16 rounded-[1px] bg-gradient-to-br from-stone-200 via-amber-100/70 to-stone-300" />
+                      <div className="h-16 rounded-[1px] bg-gradient-to-br from-neutral-300 via-stone-200 to-amber-50" />
+                    </div>
+                    <div className="pt-1 text-center font-editorial text-xs text-stone-800 truncate">
+                      {event?.welcomeTitle || 'Koma'}
+                    </div>
+                  </div>
+                  <div className="w-16 sm:w-20 bg-white p-1.5 rounded-sm shadow-md border border-stone-200/80 rotate-6 flex flex-col gap-1">
+                    <div className="h-28 rounded-[1px] bg-gradient-to-b from-stone-200 via-amber-100/60 to-stone-300" />
+                    <div className="pt-1 text-center text-stone-400 font-editorial text-[10px]">4R</div>
                   </div>
                 </div>
-                <div className="w-16 sm:w-20 bg-white p-1.5 rounded-sm shadow-md border border-stone-200/80 rotate-6 flex flex-col gap-1">
-                  <div className="h-28 rounded-[1px] bg-gradient-to-b from-stone-200 via-amber-100/60 to-stone-300" />
-                  <div className="pt-1 text-center text-stone-400 font-editorial text-[10px]">4R</div>
-                </div>
-              </div>
+              )}
 
               <div className="space-y-3">
                 <button
@@ -287,7 +341,7 @@ export const KioskPage: React.FC = () => {
                   className="px-12 py-4 rounded-full text-sm tracking-[0.16em] uppercase font-medium shadow-sm hover:opacity-90 active:scale-[0.98] transition"
                   style={{ backgroundColor: 'var(--k-btn-bg)', color: 'var(--k-btn-fg)' }}
                 >
-                  Tap to Begin
+                  {event?.startButtonText || 'Tap to Begin'}
                 </button>
                 <p className="text-xs tracking-wide" style={{ color: 'var(--k-muted)' }}>
                   Instant Print • Filters • QR Digital Copy
@@ -304,7 +358,7 @@ export const KioskPage: React.FC = () => {
                   <p className="text-xs uppercase tracking-[0.2em]" style={{ color: 'var(--k-muted)' }}>
                     Step 01
                   </p>
-                  <h2 className="font-editorial text-3xl sm:text-4xl font-normal">Select a Layout</h2>
+                  <h2 className={`${headingClass} text-3xl sm:text-4xl`}>Select a Layout</h2>
                 </div>
                 <button
                   onClick={resetToWelcome}
@@ -475,7 +529,7 @@ export const KioskPage: React.FC = () => {
                   <p className="text-xs uppercase tracking-[0.2em]" style={{ color: 'var(--k-muted)' }}>
                     Step 02
                   </p>
-                  <h2 className="font-editorial text-3xl sm:text-4xl font-normal">Review &amp; Style</h2>
+                  <h2 className={`${headingClass} text-3xl sm:text-4xl`}>Review &amp; Style</h2>
                 </div>
                 {event?.allowFiltersRetake !== false && (
                   <button
@@ -623,7 +677,7 @@ export const KioskPage: React.FC = () => {
                     <p className="text-xs uppercase tracking-[0.2em]" style={{ color: 'var(--k-muted)' }}>
                       {printDone ? 'Complete' : 'Finalizing'}
                     </p>
-                    <h2 className="font-editorial text-3xl sm:text-4xl font-normal">
+                    <h2 className={`${headingClass} text-3xl sm:text-4xl`}>
                       {printError
                         ? 'Print Issue'
                         : printDone
@@ -698,8 +752,8 @@ export const KioskPage: React.FC = () => {
       )}
 
       {/* Subtle Bottom Footer */}
-      <footer className="px-6 py-3 text-center text-[11px] tracking-[0.18em] uppercase opacity-40">
-        Koma Self-Photobooth
+      <footer className="relative z-10 px-6 py-3 text-center text-[11px] tracking-[0.18em] uppercase opacity-40">
+        {event?.footerText || 'Koma Self-Photobooth'}
       </footer>
     </div>
   );

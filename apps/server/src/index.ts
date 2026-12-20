@@ -32,7 +32,7 @@ import {
   updateTemplate,
   upsertShot
 } from './db.js';
-import { DATA_DIR, ROOT_DIR, TEMPLATES_DIR, getEventDir, getLanIp, toRelativeDataUrl } from './paths.js';
+import { BRANDING_DIR, DATA_DIR, ROOT_DIR, TEMPLATES_DIR, getEventDir, getLanIp, toRelativeDataUrl } from './paths.js';
 import { getPrinterStatus, openFolderInExplorer, printImageSilently } from './printer.js';
 import { buildSessionDownloadUrl, generateQrSvg } from './storage.js';
 
@@ -57,6 +57,18 @@ const upload = multer({
     filename: (_req, file, cb) => {
       const ext = path.extname(file.originalname) || '.png';
       cb(null, `overlay-${uuid()}${ext}`);
+    }
+  }),
+  limits: { fileSize: 15 * 1024 * 1024 }
+});
+
+// Upload handler for kiosk welcome background images
+const brandingUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, BRANDING_DIR),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname) || '.jpg';
+      cb(null, `welcome-bg-${uuid()}${ext}`);
     }
   }),
   limits: { fileSize: 15 * 1024 * 1024 }
@@ -198,6 +210,11 @@ app.post('/api/events/:id/activate', (req, res) => {
   io.emit('events:updated');
   broadcastBoothState();
   res.json(active);
+});
+
+app.post('/api/events/upload-bg', brandingUpload.single('file'), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+  res.json({ url: toRelativeDataUrl(req.file.path) });
 });
 
 // --- Templates ---
@@ -439,6 +456,7 @@ app.get('/download/:sessionId', (req, res) => {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <title>Koma — Your Keepsake Photo</title>
   <style>
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #F8F6F2; color: #1C1917; display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 24px; }

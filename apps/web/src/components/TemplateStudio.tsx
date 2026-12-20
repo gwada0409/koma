@@ -124,7 +124,7 @@ export const TemplateStudio: React.FC<TemplateStudioProps> = ({ templates, onCha
   }, [draft?.layout.overlayPngPath]);
 
   if (!draft) {
-    return <div className="text-xs text-stone-500">No templates found.</div>;
+    return <div className="text-xs text-[var(--op-muted)]">No templates found.</div>;
   }
 
   const maxStageHeight = 440;
@@ -204,24 +204,24 @@ export const TemplateStudio: React.FC<TemplateStudioProps> = ({ templates, onCha
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-stone-500">Dual-Mode Designer</p>
-          <h1 className="font-editorial text-2xl font-normal text-stone-900">Template Studio</h1>
+          <p className="text-xs uppercase tracking-[0.18em] text-[var(--op-muted)]">Dual-Mode Designer</p>
+          <h1 className="font-editorial text-2xl font-normal text-[var(--op-ink)]">Template Studio</h1>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={handleNewTemplate}
-            className="px-3.5 py-2 rounded-full border border-stone-300 bg-white text-xs font-medium text-stone-800 hover:bg-stone-50 transition"
+            className="px-3.5 py-2 rounded-full border border-[var(--op-border)] bg-[var(--op-surface)] text-xs font-medium text-[var(--op-ink)] hover:bg-[var(--op-hover)] transition"
           >
             + New Template
           </button>
-          <label className="px-3.5 py-2 rounded-full border border-stone-300 bg-white text-xs font-medium text-stone-800 hover:bg-stone-50 transition cursor-pointer">
+          <label className="px-3.5 py-2 rounded-full border border-[var(--op-border)] bg-[var(--op-surface)] text-xs font-medium text-[var(--op-ink)] hover:bg-[var(--op-hover)] transition cursor-pointer">
             ↑ Upload Canva PNG
             <input type="file" accept="image/png" onChange={handleUploadOverlay} className="hidden" />
           </label>
           <button
             disabled={saving}
             onClick={handleSave}
-            className="px-5 py-2 rounded-full bg-stone-900 text-stone-50 text-xs font-medium hover:opacity-90 transition disabled:opacity-50"
+            className="px-5 py-2 rounded-full bg-[var(--op-accent)] text-[var(--op-accent-fg)] text-xs font-medium hover:opacity-90 transition disabled:opacity-50"
           >
             {saving ? 'Saving…' : 'Save Template'}
           </button>
@@ -230,9 +230,9 @@ export const TemplateStudio: React.FC<TemplateStudioProps> = ({ templates, onCha
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left: Template List + Grid Presets */}
-        <div className="lg:col-span-3 bg-white border border-stone-200 rounded-2xl p-3.5 space-y-4">
+        <div className="lg:col-span-3 bg-[var(--op-surface)] border border-[var(--op-border)] rounded-2xl p-3.5 space-y-4">
           <div className="space-y-1.5">
-            <div className="text-xs uppercase tracking-wider text-stone-500 px-1">Templates</div>
+            <div className="text-xs uppercase tracking-wider text-[var(--op-muted)] px-1">Templates</div>
             <div className="space-y-1">
               {templates.map((t) => (
                 <button
@@ -243,8 +243,8 @@ export const TemplateStudio: React.FC<TemplateStudioProps> = ({ templates, onCha
                   }}
                   className={`w-full text-left px-3 py-2 rounded-xl text-xs font-medium transition flex items-center justify-between ${
                     t.id === draft.id
-                      ? 'bg-stone-900 text-stone-50'
-                      : 'text-stone-700 hover:bg-stone-100'
+                      ? 'bg-[var(--op-accent)] text-[var(--op-accent-fg)]'
+                      : 'text-[var(--op-ink)] hover:bg-[var(--op-hover)]'
                   }`}
                 >
                   <span className="truncate">{t.name}</span>
@@ -254,19 +254,19 @@ export const TemplateStudio: React.FC<TemplateStudioProps> = ({ templates, onCha
             </div>
           </div>
 
-          <div className="space-y-1.5 pt-3 border-t border-stone-200">
-            <div className="text-xs uppercase tracking-wider text-stone-500 px-1">Quick Grid Presets</div>
+          <div className="space-y-1.5 pt-3 border-t border-[var(--op-border)]">
+            <div className="text-xs uppercase tracking-wider text-[var(--op-muted)] px-1">Quick Grid Presets</div>
             <div className="grid grid-cols-2 gap-1.5">
-              <button onClick={() => handleApplyPreset('strip')} className="px-2.5 py-2 rounded-xl border border-stone-200 text-xs hover:bg-stone-100">2×6 Strip</button>
-              <button onClick={() => handleApplyPreset('grid4')} className="px-2.5 py-2 rounded-xl border border-stone-200 text-xs hover:bg-stone-100">4-Grid 4R</button>
-              <button onClick={() => handleApplyPreset('grid3')} className="px-2.5 py-2 rounded-xl border border-stone-200 text-xs hover:bg-stone-100">3-Editorial</button>
-              <button onClick={() => handleApplyPreset('single')} className="px-2.5 py-2 rounded-xl border border-stone-200 text-xs hover:bg-stone-100">1-Portrait</button>
+              <button onClick={() => handleApplyPreset('strip')} className="px-2.5 py-2 rounded-xl border border-[var(--op-border)] bg-[var(--op-surface-alt)] text-xs text-[var(--op-ink)] hover:bg-[var(--op-hover)]">2×6 Strip</button>
+              <button onClick={() => handleApplyPreset('grid4')} className="px-2.5 py-2 rounded-xl border border-[var(--op-border)] bg-[var(--op-surface-alt)] text-xs text-[var(--op-ink)] hover:bg-[var(--op-hover)]">4-Grid 4R</button>
+              <button onClick={() => handleApplyPreset('grid3')} className="px-2.5 py-2 rounded-xl border border-[var(--op-border)] bg-[var(--op-surface-alt)] text-xs text-[var(--op-ink)] hover:bg-[var(--op-hover)]">3-Editorial</button>
+              <button onClick={() => handleApplyPreset('single')} className="px-2.5 py-2 rounded-xl border border-[var(--op-border)] bg-[var(--op-surface-alt)] text-xs text-[var(--op-ink)] hover:bg-[var(--op-hover)]">1-Portrait</button>
             </div>
           </div>
         </div>
 
         {/* Center: Interactive Konva Canvas */}
-        <div className="lg:col-span-5 bg-[#EFECE6] border border-stone-200 rounded-2xl p-6 flex flex-col items-center justify-center min-h-[490px] gap-3">
+        <div className="lg:col-span-5 bg-[var(--op-mat)] border border-[var(--op-border)] rounded-2xl p-6 flex flex-col items-center justify-center min-h-[490px] gap-3">
           <div className="shadow-lg rounded-[2px] overflow-hidden bg-white">
             <Stage width={stageWidth} height={stageHeight}>
               <Layer>
@@ -355,27 +355,27 @@ export const TemplateStudio: React.FC<TemplateStudioProps> = ({ templates, onCha
               </Layer>
             </Stage>
           </div>
-          <span className="text-xs text-stone-500 font-mono">
+          <span className="text-xs text-[var(--op-muted)] font-mono">
             {PAPER_DIMENSIONS[draft.paperType].label} • {draft.widthPx}×{draft.heightPx} px (Drag slots/text to reposition)
           </span>
         </div>
 
         {/* Right: Properties Inspector */}
-        <div className="lg:col-span-4 bg-white border border-stone-200 rounded-2xl p-4 space-y-4">
-          <div className="text-xs uppercase tracking-wider text-stone-500">Design Properties</div>
+        <div className="lg:col-span-4 bg-[var(--op-surface)] border border-[var(--op-border)] rounded-2xl p-4 space-y-4">
+          <div className="text-xs uppercase tracking-wider text-[var(--op-muted)]">Design Properties</div>
 
           <div className="space-y-1.5">
-            <label className="text-xs text-stone-500 block">Template Name</label>
+            <label className="text-xs text-[var(--op-muted)] block">Template Name</label>
             <input
               type="text"
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs"
+              className="w-full px-3 py-2 rounded-xl bg-[var(--op-surface-alt)] border border-[var(--op-border)] text-xs text-[var(--op-ink)]"
             />
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs text-stone-500 block">Frame Background</label>
+            <label className="text-xs text-[var(--op-muted)] block">Frame Background</label>
             <div className="flex items-center gap-2">
               {BG_SWATCHES.map((sw) => (
                 <button
@@ -391,7 +391,7 @@ export const TemplateStudio: React.FC<TemplateStudioProps> = ({ templates, onCha
                       }))
                     }))
                   }
-                  className="w-7 h-7 rounded-full border border-stone-300"
+                  className="w-7 h-7 rounded-full border border-[var(--op-border)]"
                   style={{ backgroundColor: sw.bg }}
                 />
               ))}
@@ -400,7 +400,7 @@ export const TemplateStudio: React.FC<TemplateStudioProps> = ({ templates, onCha
 
           {primaryText && (
             <div className="space-y-1.5">
-              <label className="text-xs text-stone-500 block">Event Title</label>
+              <label className="text-xs text-[var(--op-muted)] block">Event Title</label>
               <input
                 type="text"
                 value={primaryText.text}
@@ -410,14 +410,14 @@ export const TemplateStudio: React.FC<TemplateStudioProps> = ({ templates, onCha
                     texts: l.texts.map((t, i) => (i === 0 ? { ...t, text: e.target.value } : t))
                   }))
                 }
-                className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs"
+                className="w-full px-3 py-2 rounded-xl bg-[var(--op-surface-alt)] border border-[var(--op-border)] text-xs text-[var(--op-ink)]"
               />
             </div>
           )}
 
           {secondaryText && (
             <div className="space-y-1.5">
-              <label className="text-xs text-stone-500 block">Subtitle / Date</label>
+              <label className="text-xs text-[var(--op-muted)] block">Subtitle / Date</label>
               <input
                 type="text"
                 value={secondaryText.text}
@@ -427,13 +427,13 @@ export const TemplateStudio: React.FC<TemplateStudioProps> = ({ templates, onCha
                     texts: l.texts.map((t, i) => (i === 1 ? { ...t, text: e.target.value } : t))
                   }))
                 }
-                className="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs"
+                className="w-full px-3 py-2 rounded-xl bg-[var(--op-surface-alt)] border border-[var(--op-border)] text-xs text-[var(--op-ink)]"
               />
             </div>
           )}
 
           <div className="space-y-1.5">
-            <div className="flex justify-between text-xs text-stone-500">
+            <div className="flex justify-between text-xs text-[var(--op-muted)]">
               <span>Slot Corner Softness</span>
               <span>{cornerRadius}px</span>
             </div>
@@ -449,29 +449,29 @@ export const TemplateStudio: React.FC<TemplateStudioProps> = ({ templates, onCha
                   slots: l.slots.map((s) => ({ ...s, borderRadius: val }))
                 }));
               }}
-              className="w-full accent-stone-900"
+              className="w-full accent-[var(--op-accent)]"
             />
           </div>
 
           {draft.layout.overlayPngPath && (
-            <div className="flex items-center justify-between text-xs bg-stone-50 border border-stone-200 rounded-xl px-3 py-2">
+            <div className="flex items-center justify-between text-xs bg-[var(--op-surface-alt)] border border-[var(--op-border)] rounded-xl px-3 py-2">
               <span>PNG Overlay Active</span>
               <button
                 onClick={() => updateDraftLayout((l) => ({ ...l, overlayPngPath: null }))}
-                className="text-rose-600 hover:underline"
+                className="text-rose-500 hover:underline"
               >
                 Remove
               </button>
             </div>
           )}
 
-          <label className="flex items-center justify-between pt-2 border-t border-stone-200 text-xs cursor-pointer">
+          <label className="flex items-center justify-between pt-2 border-t border-[var(--op-border)] text-xs cursor-pointer">
             <span>Show on Tablet Kiosk</span>
             <input
               type="checkbox"
               checked={draft.enabled}
               onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
-              className="accent-stone-900 w-4 h-4"
+              className="accent-[var(--op-accent)] w-4 h-4"
             />
           </label>
         </div>

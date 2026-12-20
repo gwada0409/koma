@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220" width="360" height="220" role="img" aria-label="Koma Studio Booth">
+  <g transform="translate(148, 22)" fill="none" stroke="#1C1917" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M8 20 V8 H20" />
+    <path d="M44 8 H56 V20" />
+    <path d="M8 44 V56 H20" />
+    <path d="M44 56 H56 V44" />
+    <path d="M22 20 V44 L41 20" stroke-linejoin="round" />
+    <path d="M31.5 32 L41 44" stroke-linejoin="round" />
+  </g>
+  <text
+    x="180"
+    y="148"
+    text-anchor="middle"
+    fill="#1C1917"
+    font-family="Georgia, 'Iowan Old Style', 'Times New Roman', serif"
+    font-size="42"
+    font-weight="400"
+    letter-spacing="14"
+  >KOMA</text>
+  <text
+    x="180"
+    y="178"
+    text-anchor="middle"
+    fill="#1C1917"
+    opacity="0.82"
+    font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+    font-size="11.5"
+    font-weight="400"
+    letter-spacing="5"
+  >STUDIO BOOTH</text>
+</svg>

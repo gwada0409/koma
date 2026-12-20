@@ -8,10 +8,11 @@ export const ROOT_DIR = path.resolve(__dirname, '../../..');
 export const DATA_DIR = path.join(ROOT_DIR, 'data');
 export const EVENTS_DIR = path.join(DATA_DIR, 'events');
 export const TEMPLATES_DIR = path.join(DATA_DIR, 'templates');
+export const BRANDING_DIR = path.join(DATA_DIR, 'branding');
 export const DB_PATH = path.join(DATA_DIR, 'koma.db');
 
 export function ensureDataDirs(): void {
-  for (const dir of [DATA_DIR, EVENTS_DIR, TEMPLATES_DIR]) {
+  for (const dir of [DATA_DIR, EVENTS_DIR, TEMPLATES_DIR, BRANDING_DIR]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 }
