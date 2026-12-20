@@ -166,6 +166,34 @@ export const KioskPage: React.FC = () => {
     };
   }, [step, useBuiltInCam, facingMode, boothState?.paused, stopWebcam]);
 
+  // Relay lightweight live preview frames to Operator Live Monitor when using built-in camera
+  useEffect(() => {
+    if (step !== 'capture' || !useBuiltInCam || !webcamReady || boothState?.paused) {
+      socketRef.current?.emit('kiosk:live-frame', null);
+      return;
+    }
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+
+    const interval = setInterval(() => {
+      const video = videoRef.current;
+      if (!video || !ctx || video.videoWidth === 0 || video.videoHeight === 0) return;
+      const targetW = 480;
+      const targetH = Math.round((video.videoHeight / video.videoWidth) * targetW);
+      canvas.width = targetW;
+      canvas.height = targetH;
+      ctx.drawImage(video, 0, 0, targetW, targetH);
+      const frameUrl = canvas.toDataURL('image/jpeg', 0.6);
+      socketRef.current?.emit('kiosk:live-frame', frameUrl);
+    }, 220);
+
+    return () => {
+      clearInterval(interval);
+      socketRef.current?.emit('kiosk:live-frame', null);
+    };
+  }, [step, useBuiltInCam, webcamReady, boothState?.paused]);
+
   // Auto-reset timer on Print & QR screen
   useEffect(() => {
     if (step !== 'print' || !printDone) return;

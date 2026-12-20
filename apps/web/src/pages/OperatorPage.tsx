@@ -51,8 +51,23 @@ export const OperatorPage: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [qrModalUrl, setQrModalUrl] = useState<string | null>(null);
+  const [kioskLiveFrame, setKioskLiveFrame] = useState<string | null>(null);
+  const [localCamActive, setLocalCamActive] = useState(false);
+  const [localCamError, setLocalCamError] = useState<string | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+
+  const stopLocalCam = useCallback(() => {
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((t) => t.stop());
+      localStreamRef.current = null;
+    }
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = null;
+    }
+  }, []);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -93,11 +108,53 @@ export const OperatorPage: React.FC = () => {
     socket.on('events:updated', () => refreshAll());
     socket.on('templates:updated', () => refreshAll());
     socket.on('sessions:updated', () => refreshAll());
+    socket.on('operator:kiosk-frame', (frame: string | null) => {
+      setKioskLiveFrame(frame);
+      if (frame) {
+        // Release local webcam automatically if Kiosk is streaming so Windows doesn't lock the camera
+        setLocalCamActive(false);
+      }
+    });
 
     return () => {
       socket.disconnect();
     };
   }, [refreshAll]);
+
+  useEffect(() => {
+    if (!localCamActive || tab !== 'monitor') {
+      stopLocalCam();
+      setLocalCamError(null);
+      return;
+    }
+    let cancelled = false;
+    setLocalCamError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setLocalCamError('Browser camera unavailable on this origin.');
+      return;
+    }
+    navigator.mediaDevices
+      .getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
+      .then((stream) => {
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        localStreamRef.current = stream;
+        if (localVideoRef.current) {
+          localVideoRef.current.srcObject = stream;
+          localVideoRef.current.play().catch(() => {});
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLocalCamError(err?.message || 'Camera in use by another tab or permission denied.');
+      });
+    return () => {
+      cancelled = true;
+      stopLocalCam();
+    };
+  }, [localCamActive, tab, stopLocalCam]);
 
   const activeEvent = events.find((e) => e.isActive) || events[0] || null;
   const selectedEvent = events.find((e) => e.id === selectedEventId) || activeEvent;
@@ -383,20 +440,77 @@ export const OperatorPage: React.FC = () => {
                 {/* Live Feed + Quick Controls */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                   <div className="lg:col-span-7 bg-[var(--op-surface)] border border-[var(--op-border)] rounded-2xl p-4 space-y-3">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-xs uppercase tracking-wider text-[var(--op-muted)]">
                         Camera Live Monitor
                       </span>
-                      <span className="text-xs text-[var(--op-muted)]">300 DPI Output</span>
+                      <div className="flex items-center gap-2">
+                        {boothState?.camera.adapter === 'webcam' && !kioskLiveFrame && (
+                          <button
+                            onClick={() => setLocalCamActive((v) => !v)}
+                            className="px-2.5 py-1 rounded-full border border-[var(--op-border)] bg-[var(--op-surface-alt)] text-[11px] font-medium hover:bg-[var(--op-hover)] transition"
+                          >
+                            {localCamActive ? 'Stop Local Preview' : 'Preview Local Webcam'}
+                          </button>
+                        )}
+                        <span className="text-xs text-[var(--op-muted)]">300 DPI Output</span>
+                      </div>
                     </div>
                     <div className="relative h-64 rounded-xl bg-[#181716] overflow-hidden flex items-center justify-center">
-                      <img
-                        src="/api/camera/live"
-                        alt="Operator Live Monitor"
-                        className="w-full h-full object-cover"
-                      />
+                      {kioskLiveFrame ? (
+                        <>
+                          <img
+                            src={kioskLiveFrame}
+                            alt="Kiosk Built-in Camera Live Feed"
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="absolute top-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 text-white text-[11px] uppercase tracking-wider">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            Live from Kiosk
+                          </div>
+                        </>
+                      ) : localCamActive ? (
+                        <>
+                          <video
+                            ref={localVideoRef}
+                            autoPlay
+                            playsInline
+                            muted
+                            className="w-full h-full object-cover -scale-x-100"
+                          />
+                          <div className="absolute top-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/55 text-white text-[11px] uppercase tracking-wider">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
+                            Local Webcam
+                          </div>
+                          {localCamError && (
+                            <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center text-center px-5 gap-2 text-white">
+                              <div className="text-sm font-medium">Webcam Unavailable</div>
+                              <p className="text-xs text-white/70 max-w-xs">{localCamError}</p>
+                            </div>
+                          )}
+                        </>
+                      ) : boothState?.camera.adapter === 'webcam' ? (
+                        <div className="text-center px-6 space-y-2.5 text-white/85">
+                          <div className="font-editorial text-lg">Built-in Camera Standby</div>
+                          <p className="text-xs text-white/65 max-w-xs mx-auto leading-relaxed">
+                            Live preview streams here automatically whenever the Kiosk is on the Capture screen.
+                          </p>
+                          <button
+                            onClick={() => setLocalCamActive(true)}
+                            className="mt-1 px-4 py-2 rounded-full bg-white text-stone-900 text-xs font-medium hover:opacity-90 transition"
+                          >
+                            Preview Local Webcam
+                          </button>
+                        </div>
+                      ) : (
+                        <img
+                          src="/api/camera/live"
+                          alt="Operator Live Monitor"
+                          className="w-full h-full object-cover"
+                        />
+                      )}
                       {boothState?.paused && (
-                        <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center text-white text-center p-4">
+                        <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center text-white text-center p-4 z-20">
                           <div className="font-editorial text-xl">Booth Paused</div>
                           <p className="text-xs text-white/70 mt-1">
                             Tablet is showing "We’ll Be Right Back"

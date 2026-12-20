@@ -115,7 +115,18 @@ io.on('connection', (socket) => {
 
   socket.on('kiosk:step', (step: KioskStep) => {
     kioskStep = step;
+    if (step !== 'capture') {
+      io.emit('operator:kiosk-frame', null);
+    }
     broadcastBoothState();
+  });
+
+  socket.on('kiosk:live-frame', (dataUrl: string | null) => {
+    if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/jpeg;base64,')) {
+      socket.broadcast.emit('operator:kiosk-frame', dataUrl);
+    } else if (dataUrl === null) {
+      socket.broadcast.emit('operator:kiosk-frame', null);
+    }
   });
 
   socket.on('operator:pause', (paused: boolean) => {
@@ -125,12 +136,16 @@ io.on('connection', (socket) => {
 
   socket.on('operator:reset-kiosk', () => {
     kioskStep = 'welcome';
+    io.emit('operator:kiosk-frame', null);
     io.emit('kiosk:command', { type: 'reset' });
     broadcastBoothState();
   });
 
   socket.on('disconnect', () => {
     if (kioskSockets.delete(socket.id)) {
+      if (kioskSockets.size === 0) {
+        io.emit('operator:kiosk-frame', null);
+      }
       broadcastBoothState();
     }
   });
