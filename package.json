@@ -1,0 +1,16 @@
+{
+  "name": "koma",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Koma — Minimalist Self-Photobooth System for Event Rentals",
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,magenta \"pnpm --filter @koma/server dev\" \"pnpm --filter @koma/web dev\"",
+    "build": "pnpm --filter @koma/shared build && pnpm --filter @koma/server build && pnpm --filter @koma/web build",
+    "start": "pnpm --filter @koma/server start",
+    "typecheck": "pnpm --filter @koma/shared typecheck && pnpm --filter @koma/server typecheck && pnpm --filter @koma/web typecheck"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  }
+}

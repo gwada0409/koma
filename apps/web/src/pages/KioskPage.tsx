@@ -1,0 +1,706 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { io, Socket } from 'socket.io-client';
+import {
+  BoothLiveState,
+  EventRecord,
+  FILTERS,
+  FilterId,
+  KioskStep,
+  SessionRecord,
+  TemplateRecord
+} from '@koma/shared';
+import { api } from '../api';
+import { TemplatePreview } from '../components/TemplatePreview';
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+export const KioskPage: React.FC = () => {
+  const [event, setEvent] = useState<EventRecord | null>(null);
+  const [templates, setTemplates] = useState<TemplateRecord[]>([]);
+  const [boothState, setBoothState] = useState<BoothLiveState | null>(null);
+
+  const [step, setStep] = useState<KioskStep>('welcome');
+  const [selectedTemplate, setSelectedTemplate] = useState<TemplateRecord | null>(null);
+  const [session, setSession] = useState<SessionRecord | null>(null);
+  const [retakeSlotIndex, setRetakeSlotIndex] = useState<number | null>(null);
+
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [flashing, setFlashing] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+
+  const [filterId, setFilterId] = useState<FilterId>('natural');
+  const [copies, setCopies] = useState(1);
+
+  const [printProgress, setPrintProgress] = useState(0);
+  const [printDone, setPrintDone] = useState(false);
+  const [printError, setPrintError] = useState<string | null>(null);
+  const [resetSeconds, setResetSeconds] = useState(20);
+
+  const socketRef = useRef<Socket | null>(null);
+
+  const loadData = useCallback(async () => {
+    const [ev, tpls, st] = await Promise.all([
+      api.getActiveEvent(),
+      api.listTemplates(true),
+      api.getState()
+    ]);
+    setEvent(ev);
+    setTemplates(tpls);
+    setBoothState(st);
+  }, []);
+
+  const resetToWelcome = useCallback(() => {
+    setStep('welcome');
+    setSelectedTemplate(null);
+    setSession(null);
+    setRetakeSlotIndex(null);
+    setCountdown(null);
+    setCapturing(false);
+    setFilterId('natural');
+    setCopies(1);
+    setPrintProgress(0);
+    setPrintDone(false);
+    setPrintError(null);
+  }, []);
+
+  useEffect(() => {
+    loadData();
+    const socket = io({ query: { role: 'kiosk' } });
+    socketRef.current = socket;
+
+    socket.on('booth:state', (st: BoothLiveState) => setBoothState(st));
+    socket.on('events:updated', () => loadData());
+    socket.on('templates:updated', () => loadData());
+    socket.on('kiosk:command', (cmd: { type: string }) => {
+      if (cmd.type === 'reset') resetToWelcome();
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [loadData, resetToWelcome]);
+
+  useEffect(() => {
+    socketRef.current?.emit('kiosk:step', step);
+  }, [step]);
+
+  // Auto-reset timer on Print & QR screen
+  useEffect(() => {
+    if (step !== 'print' || !printDone) return;
+    const initial = event?.resetTimeoutSec || 20;
+    setResetSeconds(initial);
+    const interval = setInterval(() => {
+      setResetSeconds((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          resetToWelcome();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [step, printDone, event?.resetTimeoutSec, resetToWelcome]);
+
+  const handleSelectTemplate = async (tpl: TemplateRecord) => {
+    setSelectedTemplate(tpl);
+    const created = await api.createSession(tpl.id);
+    setSession(created);
+    setRetakeSlotIndex(null);
+    setFilterId('natural');
+    setCopies(1);
+    setStep('capture');
+  };
+
+  const triggerCaptureSequence = async () => {
+    if (!session || !selectedTemplate || capturing || countdown !== null) return;
+    const totalSlots = selectedTemplate.layout.slots.length;
+    const targetSlot =
+      retakeSlotIndex !== null
+        ? retakeSlotIndex
+        : Math.min(session.shots.length, totalSlots - 1);
+
+    const startCount = event?.countdownSec || 3;
+    setCountdown(startCount);
+
+    for (let c = startCount; c > 0; c--) {
+      setCountdown(c);
+      await new Promise((r) => setTimeout(r, 850));
+    }
+
+    setCountdown(null);
+    setFlashing(true);
+    setCapturing(true);
+    setTimeout(() => setFlashing(false), 450);
+
+    try {
+      const res = await api.captureShot(session.id, targetSlot);
+      setSession(res.session);
+
+      if (retakeSlotIndex !== null) {
+        setRetakeSlotIndex(null);
+        setTimeout(() => setStep('review'), 350);
+      } else if (res.session.shots.length >= totalSlots) {
+        setTimeout(() => setStep('review'), 450);
+      }
+    } finally {
+      setCapturing(false);
+    }
+  };
+
+  const handleRetakeSlot = (slotIndex: number) => {
+    if (event && !event.allowFiltersRetake) return;
+    setRetakeSlotIndex(slotIndex);
+    setStep('capture');
+  };
+
+  const handleRetakeAll = async () => {
+    if (!selectedTemplate) return;
+    const fresh = await api.createSession(selectedTemplate.id);
+    setSession(fresh);
+    setRetakeSlotIndex(null);
+    setStep('capture');
+  };
+
+  const handlePrint = async () => {
+    if (!session) return;
+    setStep('print');
+    setPrintDone(false);
+    setPrintError(null);
+    setPrintProgress(20);
+
+    const progressTimer = setInterval(() => {
+      setPrintProgress((p) => (p < 85 ? p + 12 : p));
+    }, 320);
+
+    try {
+      const res = await api.printSession(session.id, filterId, copies);
+      clearInterval(progressTimer);
+      setSession(res.session);
+      setPrintProgress(100);
+      setPrintDone(true);
+    } catch (err: any) {
+      clearInterval(progressTimer);
+      setPrintError(err.message || 'Printing failed');
+      setPrintDone(true);
+    }
+  };
+
+  const moodClass = event?.mood === 'obsidian' ? 'kiosk-obsidian' : 'kiosk-ivory';
+  const totalSlots = selectedTemplate?.layout.slots.length ?? 0;
+  const activeSlotNum =
+    retakeSlotIndex !== null
+      ? retakeSlotIndex + 1
+      : Math.min((session?.shots.length ?? 0) + 1, Math.max(1, totalSlots));
+
+  return (
+    <div
+      className={`${moodClass} min-h-screen flex flex-col justify-between transition-colors duration-300`}
+      style={{ backgroundColor: 'var(--k-bg)', color: 'var(--k-ink)' }}
+    >
+      {/* Subtle Top Header */}
+      <header
+        className="flex items-center justify-between px-6 sm:px-10 py-4 text-xs"
+        style={{ color: 'var(--k-muted)' }}
+      >
+        <div className="flex items-center gap-3">
+          <span className="tracking-[0.22em] uppercase font-medium" style={{ color: 'var(--k-ink)' }}>
+            Koma
+          </span>
+          {event && (
+            <>
+              <span className="opacity-40">|</span>
+              <span className="tracking-wide">{event.welcomeTitle}</span>
+            </>
+          )}
+        </div>
+        <div className="flex items-center gap-4">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                boothState?.paused ? 'bg-amber-500' : 'bg-emerald-500'
+              }`}
+            />
+            {boothState?.paused ? 'Paused' : 'Ready'}
+          </span>
+        </div>
+      </header>
+
+      {/* PAUSED STANDBY OVERLAY */}
+      {boothState?.paused ? (
+        <main className="flex-1 flex flex-col items-center justify-center text-center px-6 py-12 gap-4">
+          <p className="text-xs uppercase tracking-[0.24em]" style={{ color: 'var(--k-muted)' }}>
+            Koma Studio
+          </p>
+          <h1 className="font-editorial text-4xl sm:text-5xl font-normal">We’ll Be Right Back</h1>
+          <p className="text-sm max-w-sm" style={{ color: 'var(--k-muted)' }}>
+            Our operator is refilling photo paper and will resume the booth in just a moment.
+          </p>
+        </main>
+      ) : (
+        <>
+          {/* 1. WELCOME SCREEN */}
+          {step === 'welcome' && (
+            <main className="flex-1 flex flex-col items-center justify-center text-center px-6 py-8 gap-9">
+              <div className="space-y-3 max-w-lg">
+                <p className="text-xs uppercase tracking-[0.26em]" style={{ color: 'var(--k-muted)' }}>
+                  {event?.eventDateLabel || 'KOMA STUDIO BOOTH'}
+                </p>
+                <h1 className="font-editorial text-5xl sm:text-6xl font-normal tracking-tight">
+                  {event?.welcomeTitle || 'Welcome'}
+                </h1>
+                <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--k-muted)' }}>
+                  {event?.welcomeSubtitle || 'Step in, choose a frame, and take home a keepsake print.'}
+                </p>
+              </div>
+
+              {/* Minimalist Floating Keepsake Preview */}
+              <div className="float-slow flex items-center justify-center gap-4 py-1">
+                <div className="w-16 sm:w-20 bg-white p-1.5 rounded-sm shadow-md border border-stone-200/80 -rotate-6 flex flex-col gap-1">
+                  <div className="h-10 rounded-[1px] bg-gradient-to-br from-stone-300 via-stone-200 to-amber-100" />
+                  <div className="h-10 rounded-[1px] bg-gradient-to-br from-stone-400/70 via-stone-200 to-stone-100" />
+                  <div className="h-10 rounded-[1px] bg-gradient-to-br from-amber-200/70 via-stone-200 to-stone-100" />
+                  <div className="pt-1 text-center text-stone-400 font-editorial text-[10px]">KOMA</div>
+                </div>
+                <div className="w-28 sm:w-36 bg-white p-2 rounded-sm shadow-lg border border-stone-200/80 z-10 flex flex-col gap-1.5">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div className="h-16 rounded-[1px] bg-gradient-to-br from-amber-100 via-stone-200 to-stone-300" />
+                    <div className="h-16 rounded-[1px] bg-gradient-to-br from-stone-300 via-neutral-200 to-stone-100" />
+                    <div className="h-16 rounded-[1px] bg-gradient-to-br from-stone-200 via-amber-100/70 to-stone-300" />
+                    <div className="h-16 rounded-[1px] bg-gradient-to-br from-neutral-300 via-stone-200 to-amber-50" />
+                  </div>
+                  <div className="pt-1 text-center font-editorial text-xs text-stone-800 truncate">
+                    {event?.welcomeTitle || 'Koma'}
+                  </div>
+                </div>
+                <div className="w-16 sm:w-20 bg-white p-1.5 rounded-sm shadow-md border border-stone-200/80 rotate-6 flex flex-col gap-1">
+                  <div className="h-28 rounded-[1px] bg-gradient-to-b from-stone-200 via-amber-100/60 to-stone-300" />
+                  <div className="pt-1 text-center text-stone-400 font-editorial text-[10px]">4R</div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <button
+                  onClick={() => setStep('templates')}
+                  className="px-12 py-4 rounded-full text-sm tracking-[0.16em] uppercase font-medium shadow-sm hover:opacity-90 active:scale-[0.98] transition"
+                  style={{ backgroundColor: 'var(--k-btn-bg)', color: 'var(--k-btn-fg)' }}
+                >
+                  Tap to Begin
+                </button>
+                <p className="text-xs tracking-wide" style={{ color: 'var(--k-muted)' }}>
+                  Instant Print • Filters • QR Digital Copy
+                </p>
+              </div>
+            </main>
+          )}
+
+          {/* 2. SELECT LAYOUT */}
+          {step === 'templates' && (
+            <main className="flex-1 flex flex-col max-w-6xl w-full mx-auto px-6 sm:px-10 py-6 gap-8">
+              <div className="flex items-end justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-xs uppercase tracking-[0.2em]" style={{ color: 'var(--k-muted)' }}>
+                    Step 01
+                  </p>
+                  <h2 className="font-editorial text-3xl sm:text-4xl font-normal">Select a Layout</h2>
+                </div>
+                <button
+                  onClick={resetToWelcome}
+                  className="px-5 py-2.5 rounded-full text-xs font-medium transition hover:opacity-80"
+                  style={{ border: '1px solid var(--k-border)', color: 'var(--k-ink)' }}
+                >
+                  ← Back
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 flex-1 items-stretch">
+                {templates.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    onClick={() => handleSelectTemplate(tpl)}
+                    className="group text-center rounded-2xl p-5 flex flex-col justify-between items-center gap-4 transition hover:-translate-y-1 active:scale-[0.98]"
+                    style={{
+                      backgroundColor: 'var(--k-surface)',
+                      border: '1px solid var(--k-border)'
+                    }}
+                  >
+                    <div className="py-2 flex items-center justify-center flex-1">
+                      <TemplatePreview
+                        template={tpl}
+                        maxWidthPx={tpl.paperType === 'strip_2x6' ? 76 : 124}
+                      />
+                    </div>
+                    <div className="space-y-0.5">
+                      <div className="font-editorial text-lg font-normal">{tpl.name}</div>
+                      <div className="text-xs tracking-wide" style={{ color: 'var(--k-muted)' }}>
+                        {tpl.layout.slots.length}{' '}
+                        {tpl.layout.slots.length === 1 ? 'Photo' : 'Photos'} •{' '}
+                        {tpl.paperType === 'strip_2x6' ? '2×6"' : '4×6"'}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </main>
+          )}
+
+          {/* 3. LIVE VIEW & CAPTURE */}
+          {step === 'capture' && selectedTemplate && session && (
+            <main className="flex-1 flex flex-col max-w-5xl w-full mx-auto px-5 sm:px-8 pb-8 pt-2 gap-5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span
+                    className="px-4 py-1.5 rounded-full text-xs font-medium tracking-wider uppercase"
+                    style={{ backgroundColor: 'var(--k-btn-bg)', color: 'var(--k-btn-fg)' }}
+                  >
+                    {retakeSlotIndex !== null
+                      ? `Retake ${pad2(activeSlotNum)} / ${pad2(totalSlots)}`
+                      : `${pad2(activeSlotNum)} / ${pad2(totalSlots)}`}
+                  </span>
+                  <span className="text-xs hidden sm:inline" style={{ color: 'var(--k-muted)' }}>
+                    Look up toward the camera lens
+                  </span>
+                </div>
+                <button
+                  onClick={() => {
+                    if (retakeSlotIndex !== null) {
+                      setRetakeSlotIndex(null);
+                      setStep('review');
+                    } else {
+                      setStep('templates');
+                    }
+                  }}
+                  className="px-4 py-2 rounded-full text-xs font-medium transition hover:opacity-80"
+                  style={{ border: '1px solid var(--k-border)', color: 'var(--k-ink)' }}
+                >
+                  {retakeSlotIndex !== null ? '← Back to Review' : 'Change Layout'}
+                </button>
+              </div>
+
+              {/* Studio Viewfinder */}
+              <div className="relative flex-1 min-h-[360px] rounded-3xl overflow-hidden bg-[#181716] flex items-center justify-center shadow-sm">
+                <img
+                  src="/api/camera/live"
+                  alt="Mirrored Live View"
+                  className="w-full h-full object-cover -scale-x-100"
+                />
+
+                {/* Minimal Corner Brackets */}
+                <div className="pointer-events-none absolute inset-6">
+                  <div className="absolute top-0 left-0 w-6 h-6 border-t border-l border-white/50" />
+                  <div className="absolute top-0 right-0 w-6 h-6 border-t border-r border-white/50" />
+                  <div className="absolute bottom-0 left-0 w-6 h-6 border-b border-l border-white/50" />
+                  <div className="absolute bottom-0 right-0 w-6 h-6 border-b border-r border-white/50" />
+                </div>
+
+                {/* Live Badge */}
+                <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-2 px-3.5 py-1 rounded-full bg-black/45 backdrop-blur-sm text-white/90 text-xs tracking-[0.16em] uppercase">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
+                  Live Preview
+                </div>
+
+                {/* Countdown Overlay */}
+                {countdown !== null && (
+                  <div className="absolute inset-0 bg-black/35 backdrop-blur-[1px] flex items-center justify-center z-20">
+                    <span className="font-editorial text-9xl font-normal text-white drop-shadow-lg">
+                      {countdown}
+                    </span>
+                  </div>
+                )}
+
+                {/* Flash */}
+                {flashing && (
+                  <div className="pointer-events-none absolute inset-0 bg-white flash-active z-30" />
+                )}
+              </div>
+
+              {/* Bottom Shutter Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-2">
+                  {selectedTemplate.layout.slots.map((slot) => {
+                    const shot = session.shots.find((s) => s.slotIndex === slot.slotIndex);
+                    const isCurrent = slot.slotIndex === activeSlotNum - 1;
+                    return (
+                      <div
+                        key={slot.id}
+                        className="w-12 h-12 rounded-xl overflow-hidden flex items-center justify-center text-xs font-medium"
+                        style={{
+                          backgroundColor: 'var(--k-surface)',
+                          color: 'var(--k-muted)',
+                          border: isCurrent
+                            ? '1.5px solid var(--k-ink)'
+                            : '1px solid var(--k-border)'
+                        }}
+                      >
+                        {shot ? (
+                          <img
+                            src={`${shot.rawUrl}?t=${encodeURIComponent(shot.capturedAt)}`}
+                            alt={`Shot ${slot.slotIndex + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          pad2(slot.slotIndex + 1)
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  disabled={capturing || countdown !== null}
+                  onClick={triggerCaptureSequence}
+                  className="ml-auto group flex items-center gap-3 pl-3 pr-7 py-3 rounded-full text-xs uppercase tracking-[0.16em] font-medium transition active:scale-95 disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--k-btn-bg)', color: 'var(--k-btn-fg)' }}
+                >
+                  <span className="w-8 h-8 rounded-full border-2 border-current flex items-center justify-center">
+                    <span className="w-4 h-4 rounded-full bg-current group-hover:scale-90 transition" />
+                  </span>
+                  {capturing
+                    ? 'Capturing…'
+                    : countdown !== null
+                    ? `Hold Pose (${countdown})`
+                    : `Capture (${event?.countdownSec || 3}s)`}
+                </button>
+              </div>
+            </main>
+          )}
+
+          {/* 4. REVIEW, FILTERS & RETAKE */}
+          {step === 'review' && selectedTemplate && session && (
+            <main className="flex-1 flex flex-col max-w-5xl w-full mx-auto px-6 sm:px-10 pb-8 pt-2 gap-6">
+              <div className="flex items-end justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-xs uppercase tracking-[0.2em]" style={{ color: 'var(--k-muted)' }}>
+                    Step 02
+                  </p>
+                  <h2 className="font-editorial text-3xl sm:text-4xl font-normal">Review &amp; Style</h2>
+                </div>
+                {event?.allowFiltersRetake !== false && (
+                  <button
+                    onClick={handleRetakeAll}
+                    className="px-4 py-2 rounded-full text-xs font-medium transition hover:opacity-80"
+                    style={{ border: '1px solid var(--k-border)', color: 'var(--k-ink)' }}
+                  >
+                    ↺ Retake All
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-8 flex-1 items-center">
+                {/* Tactile Photo Print on Studio Mat */}
+                <div
+                  className="md:col-span-6 rounded-3xl p-8 flex flex-col items-center justify-center gap-4"
+                  style={{ backgroundColor: 'var(--k-mat)', border: '1px solid var(--k-border)' }}
+                >
+                  <TemplatePreview
+                    template={selectedTemplate}
+                    shots={session.shots}
+                    filterId={filterId}
+                    maxWidthPx={selectedTemplate.paperType === 'strip_2x6' ? 150 : 250}
+                    interactiveRetake={event?.allowFiltersRetake !== false}
+                    onRetakeSlot={handleRetakeSlot}
+                  />
+                  {event?.allowFiltersRetake !== false && (
+                    <p className="text-xs tracking-wide" style={{ color: 'var(--k-muted)' }}>
+                      Tap any photo inside the frame to retake it
+                    </p>
+                  )}
+                </div>
+
+                {/* Right Controls */}
+                <div className="md:col-span-6 space-y-6">
+                  {event?.allowFiltersRetake !== false && (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs uppercase tracking-[0.18em]" style={{ color: 'var(--k-muted)' }}>
+                          Tone &amp; Filter
+                        </span>
+                        <span className="text-xs font-medium">
+                          {FILTERS.find((f) => f.id === filterId)?.name}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2.5">
+                        {FILTERS.map((f) => {
+                          const active = f.id === filterId;
+                          return (
+                            <button
+                              key={f.id}
+                              onClick={() => setFilterId(f.id)}
+                              className="px-3 py-3 rounded-full text-xs font-medium transition"
+                              style={
+                                active
+                                  ? {
+                                      backgroundColor: 'var(--k-btn-bg)',
+                                      color: 'var(--k-btn-fg)',
+                                      border: '1px solid var(--k-btn-bg)'
+                                    }
+                                  : {
+                                      backgroundColor: 'var(--k-surface)',
+                                      color: 'var(--k-ink)',
+                                      border: '1px solid var(--k-border)'
+                                    }
+                              }
+                            >
+                              {f.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Copy Stepper */}
+                  <div
+                    className="rounded-2xl px-5 py-4 flex items-center justify-between"
+                    style={{ backgroundColor: 'var(--k-surface)', border: '1px solid var(--k-border)' }}
+                  >
+                    <div>
+                      <div className="text-sm font-medium">Print Copies</div>
+                      <div className="text-xs" style={{ color: 'var(--k-muted)' }}>
+                        Up to {event?.maxCopies || 2} {(event?.maxCopies || 2) === 1 ? 'copy' : 'copies'} per session
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button
+                        onClick={() => setCopies((c) => Math.max(1, c - 1))}
+                        className="w-10 h-10 rounded-full flex items-center justify-center text-base transition hover:opacity-75"
+                        style={{ border: '1px solid var(--k-border)' }}
+                      >
+                        −
+                      </button>
+                      <span className="w-6 text-center text-sm font-semibold tabular-nums">{copies}</span>
+                      <button
+                        onClick={() => setCopies((c) => Math.min(event?.maxCopies || 2, c + 1))}
+                        className="w-10 h-10 rounded-full flex items-center justify-center text-base transition hover:opacity-75"
+                        style={{ border: '1px solid var(--k-border)' }}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Print CTA */}
+                  <button
+                    onClick={handlePrint}
+                    className="w-full py-4 rounded-full text-xs uppercase tracking-[0.18em] font-semibold shadow-sm hover:opacity-90 active:scale-[0.99] transition"
+                    style={{ backgroundColor: 'var(--k-btn-bg)', color: 'var(--k-btn-fg)' }}
+                  >
+                    Print Keepsake →
+                  </button>
+                </div>
+              </div>
+            </main>
+          )}
+
+          {/* 5. PRINT & QR CODE */}
+          {step === 'print' && selectedTemplate && session && (
+            <main className="flex-1 flex flex-col justify-center max-w-5xl w-full mx-auto px-6 sm:px-10 py-8">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+                <div
+                  className="md:col-span-5 rounded-3xl p-8 flex items-center justify-center"
+                  style={{ backgroundColor: 'var(--k-mat)', border: '1px solid var(--k-border)' }}
+                >
+                  {session.finalUrl ? (
+                    <img
+                      src={`${session.finalUrl}?t=${Date.now()}`}
+                      alt="Final Keepsake"
+                      className="rounded-[3px] shadow-lg max-h-[380px] w-auto bg-white"
+                    />
+                  ) : (
+                    <TemplatePreview
+                      template={selectedTemplate}
+                      shots={session.shots}
+                      filterId={filterId}
+                      maxWidthPx={selectedTemplate.paperType === 'strip_2x6' ? 140 : 220}
+                    />
+                  )}
+                </div>
+
+                <div className="md:col-span-7 space-y-6">
+                  <div className="space-y-2">
+                    <p className="text-xs uppercase tracking-[0.2em]" style={{ color: 'var(--k-muted)' }}>
+                      {printDone ? 'Complete' : 'Finalizing'}
+                    </p>
+                    <h2 className="font-editorial text-3xl sm:text-4xl font-normal">
+                      {printError
+                        ? 'Print Issue'
+                        : printDone
+                        ? 'Ready to Collect'
+                        : `Printing ${copies} ${copies > 1 ? 'Copies' : 'Copy'}…`}
+                    </h2>
+                    <p className="text-xs" style={{ color: 'var(--k-muted)' }}>
+                      {printError
+                        ? printError
+                        : printDone
+                        ? 'Collect your photo from the Epson L3256 tray or scan the QR code below.'
+                        : 'Rendering 300 DPI borderless keepsake for Epson L3256…'}
+                    </p>
+                  </div>
+
+                  {/* Hairline Progress */}
+                  <div className="space-y-1.5">
+                    <div
+                      className="w-full h-1.5 rounded-full overflow-hidden"
+                      style={{ backgroundColor: 'var(--k-surface-soft)' }}
+                    >
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{ width: `${printProgress}%`, backgroundColor: 'var(--k-btn-bg)' }}
+                      />
+                    </div>
+                    <div className="flex justify-between text-xs tabular-nums" style={{ color: 'var(--k-muted)' }}>
+                      <span>{boothState?.printer.printerName || 'EPSON L3256'} • 4R Glossy</span>
+                      <span>{printProgress}%</span>
+                    </div>
+                  </div>
+
+                  {/* QR Digital Copy Card */}
+                  {event?.qrEnabled && session.qrUrl && (
+                    <div
+                      className="rounded-2xl p-4 flex items-center gap-4"
+                      style={{ backgroundColor: 'var(--k-surface)', border: '1px solid var(--k-border)' }}
+                    >
+                      <div className="bg-white p-2 rounded-xl border border-stone-200 shrink-0">
+                        <img
+                          src={`/api/qr?text=${encodeURIComponent(session.qrUrl)}`}
+                          alt="Download QR Code"
+                          className="w-24 h-24"
+                        />
+                      </div>
+                      <div className="space-y-1 min-w-0">
+                        <div className="text-sm font-medium">Digital Copy</div>
+                        <p className="text-xs leading-relaxed" style={{ color: 'var(--k-muted)' }}>
+                          Scan with your phone camera to save your full-resolution keepsake photo.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-4 pt-2">
+                    <span className="text-xs" style={{ color: 'var(--k-muted)' }}>
+                      {printDone ? `Returning to start in ${resetSeconds}s` : 'Please wait…'}
+                    </span>
+                    <button
+                      onClick={resetToWelcome}
+                      className="px-8 py-3.5 rounded-full text-xs uppercase tracking-[0.16em] font-medium transition hover:opacity-90"
+                      style={{ backgroundColor: 'var(--k-btn-bg)', color: 'var(--k-btn-fg)' }}
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </main>
+          )}
+        </>
+      )}
+
+      {/* Subtle Bottom Footer */}
+      <footer className="px-6 py-3 text-center text-[11px] tracking-[0.18em] uppercase opacity-40">
+        Koma Self-Photobooth
+      </footer>
+    </div>
+  );
+};

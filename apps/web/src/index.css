@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Koma Minimalist Studio Themes */
+.kiosk-ivory {
+  --k-bg: #F8F6F2;
+  --k-surface: #FFFFFF;
+  --k-surface-soft: #F1EDE6;
+  --k-border: #E5DFD5;
+  --k-ink: #1C1917;
+  --k-muted: #78716C;
+  --k-btn-bg: #1C1917;
+  --k-btn-fg: #FAF8F5;
+  --k-mat: #EFECE6;
+}
+
+.kiosk-obsidian {
+  --k-bg: #121212;
+  --k-surface: #1B1B1B;
+  --k-surface-soft: #242424;
+  --k-border: #2C2C2C;
+  --k-ink: #F5F2ED;
+  --k-muted: #9E9890;
+  --k-btn-bg: #F5F2ED;
+  --k-btn-fg: #121212;
+  --k-mat: #171717;
+}
+
+@keyframes flashAnim {
+  0% { opacity: 0.96; }
+  100% { opacity: 0; }
+}
+
+.flash-active {
+  animation: flashAnim 420ms ease-out forwards;
+}
+
+@keyframes gentleFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+.float-slow {
+  animation: gentleFloat 4.5s ease-in-out infinite;
+}
