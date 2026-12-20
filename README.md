@@ -9,7 +9,8 @@ A local-first, minimalist, event-rental **Self-Photobooth** powered by a **Windo
 1. Install **Node.js 22.13+ (or 24+)** and **pnpm** (`npm install -g pnpm`).
 2. Double-click **`start-koma.bat`** (or run `pnpm install && pnpm build && pnpm start`).
 3. Your laptop automatically opens the **Operator Dashboard** at `http://localhost:3000/operator`.
-4. Connect your **iPad / Tablet** to the same Wi-Fi (or Windows Mobile Hotspot), go to **Hardware & Wi-Fi** in the Operator Dashboard, and scan the pairing QR code to open `/kiosk`.
+4. Connect your **iPad / Tablet** to the same Wi-Fi (or Windows Mobile Hotspot), go to **Hardware & Wi-Fi** in the Operator Dashboard, and scan the pairing QR code to open the **HTTPS Kiosk** (`https://<laptop-ip>:3443/kiosk`, required for the tablet's built-in camera).
+   * *First visit on tablet:* Tap **Show Details → Visit this website** (iPad Safari) or **Advanced → Proceed** (Chrome) to trust your local Koma booth certificate.
    * *Tip for iPad:* In Safari, tap **Share → Add to Home Screen** and enable **Guided Access** so guests stay locked inside Koma.
 
 ---

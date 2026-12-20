@@ -151,6 +151,7 @@ export interface BoothLiveState {
   printer: PrinterStatus;
   sessionsToday: number;
   kioskUrl: string;
+  kioskHttpUrl?: string;
 }
 
 export interface AppSettings {

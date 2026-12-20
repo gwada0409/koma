@@ -2,12 +2,14 @@ import cors from 'cors';
 import express from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
 import multer from 'multer';
 import { Server as SocketIOServer } from 'socket.io';
 import { v4 as uuid } from 'uuid';
 import { BoothLiveState, FilterId, KioskStep } from '@koma/shared';
 import { cameraManager } from './camera/cameraManager.js';
+import { ensureLocalTlsCredentials } from './certs.js';
 import { renderSessionComposite } from './compositor.js';
 import {
   countSessionsToday,
@@ -40,6 +42,7 @@ initDatabase();
 cameraManager.configureFromSettings();
 
 const PORT = Number(process.env.PORT || 3000);
+const HTTPS_PORT = Number(process.env.HTTPS_PORT || 3443);
 const app = express();
 const server = http.createServer(app);
 const io = new SocketIOServer(server, {
@@ -82,6 +85,7 @@ const kioskSockets = new Set<string>();
 async function buildBoothState(): Promise<BoothLiveState> {
   const [camera, printer] = await Promise.all([cameraManager.getStatus(), getPrinterStatus()]);
   const activeEvent = getActiveEvent();
+  const lanIp = getLanIp();
   return {
     paused: boothPaused,
     kioskConnected: kioskSockets.size > 0,
@@ -90,7 +94,8 @@ async function buildBoothState(): Promise<BoothLiveState> {
     camera,
     printer,
     sessionsToday: countSessionsToday(),
-    kioskUrl: `http://${getLanIp()}:${PORT}/kiosk`
+    kioskUrl: `https://${lanIp}:${HTTPS_PORT}/kiosk`,
+    kioskHttpUrl: `http://${lanIp}:${PORT}/kiosk`
   };
 }
 
@@ -488,6 +493,17 @@ app.get('/download/:sessionId', (req, res) => {
 </html>`);
 });
 
+let activeCertPath: string | null = null;
+
+app.get('/api/hardware/cert', (_req, res) => {
+  if (!activeCertPath || !fs.existsSync(activeCertPath)) {
+    return res.status(404).json({ error: 'Local HTTPS certificate not ready yet' });
+  }
+  res.setHeader('Content-Type', 'application/x-x509-ca-cert');
+  res.setHeader('Content-Disposition', 'attachment; filename="koma-local.crt"');
+  res.sendFile(activeCertPath);
+});
+
 // Serve built web app in production
 const webDistDir = path.join(ROOT_DIR, 'apps/web/dist');
 if (fs.existsSync(webDistDir)) {
@@ -500,8 +516,26 @@ if (fs.existsSync(webDistDir)) {
   });
 }
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n  Koma Local Hub running!`);
-  console.log(`  Operator Dashboard : http://localhost:${PORT}/operator`);
-  console.log(`  Tablet Kiosk (LAN) : http://${getLanIp()}:${PORT}/kiosk\n`);
-});
+async function startServers() {
+  const lanIp = getLanIp();
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`\n  Koma Local Hub running!`);
+    console.log(`  Operator Dashboard : http://localhost:${PORT}/operator`);
+    console.log(`  Kiosk (HTTP LAN)   : http://${lanIp}:${PORT}/kiosk`);
+  });
+
+  try {
+    const tls = await ensureLocalTlsCredentials();
+    activeCertPath = tls.certPath;
+    const httpsServer = https.createServer({ key: tls.key, cert: tls.cert }, app);
+    io.attach(httpsServer);
+    httpsServer.listen(HTTPS_PORT, '0.0.0.0', () => {
+      console.log(`  Kiosk (HTTPS LAN)  : https://${lanIp}:${HTTPS_PORT}/kiosk  (Built-in Camera Ready!)\n`);
+    });
+  } catch (err) {
+    console.error('  Warning: Failed to start HTTPS server:', err);
+  }
+}
+
+startServers();

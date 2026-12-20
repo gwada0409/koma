@@ -805,22 +805,34 @@ export const OperatorPage: React.FC = () => {
                         Connect Tablet / iPad
                       </div>
                       <div className="font-editorial text-xl">Scan to Open Kiosk</div>
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 text-[11px] font-medium">
+                        HTTPS • Built-in Camera Ready
+                      </span>
                     </div>
                     <div className="bg-white p-3 rounded-2xl border border-stone-200">
                       <img
                         src={`/api/qr?text=${encodeURIComponent(
-                          boothState?.kioskUrl || 'http://localhost:3000/kiosk'
+                          boothState?.kioskUrl || 'https://localhost:3443/kiosk'
                         )}`}
                         alt="Pair Kiosk QR"
                         className="w-32 h-32"
                       />
                     </div>
                     <div className="px-3.5 py-2 rounded-xl bg-[var(--op-surface-alt)] border border-[var(--op-border)] font-mono text-xs break-all">
-                      {boothState?.kioskUrl || 'http://localhost:3000/kiosk'}
+                      {boothState?.kioskUrl || 'https://localhost:3443/kiosk'}
                     </div>
-                    <p className="text-xs text-[var(--op-muted)]">
-                      Connect your iPad/tablet to the same Wi-Fi or Windows Mobile Hotspot, then scan this QR in Safari or Chrome.
+                    <p className="text-xs text-[var(--op-muted)] leading-relaxed">
+                      Connect your iPad/tablet to the same Wi-Fi or Windows Mobile Hotspot and scan the QR.
+                      On first visit, tap <strong>Show Details → Visit this website</strong> (Safari) or{' '}
+                      <strong>Advanced → Proceed</strong> (Chrome).
                     </p>
+                    <a
+                      href="/api/hardware/cert"
+                      download="koma-local.crt"
+                      className="text-xs text-[var(--op-muted)] underline hover:text-[var(--op-ink)]"
+                    >
+                      Download Local Certificate (.crt)
+                    </a>
                   </div>
                 </div>
               </div>

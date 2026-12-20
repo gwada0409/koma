@@ -558,12 +558,22 @@ export const KioskPage: React.FC = () => {
                       <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center text-center px-6 gap-3 z-20 text-white">
                         <div className="font-editorial text-xl">Built-in Camera Unavailable</div>
                         <p className="text-xs text-white/75 max-w-sm">{webcamError}</p>
-                        <button
-                          onClick={() => setCameraModeOverride('server')}
-                          className="mt-1 px-5 py-2.5 rounded-full bg-white text-stone-900 text-xs uppercase tracking-wider font-medium"
-                        >
-                          Switch to Booth Camera
-                        </button>
+                        <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
+                          {window.location.protocol !== 'https:' && (
+                            <a
+                              href={`https://${window.location.hostname}:3443/kiosk`}
+                              className="px-5 py-2.5 rounded-full bg-white text-stone-900 text-xs uppercase tracking-wider font-medium"
+                            >
+                              Open HTTPS Kiosk
+                            </a>
+                          )}
+                          <button
+                            onClick={() => setCameraModeOverride('server')}
+                            className="px-5 py-2.5 rounded-full border border-white/40 text-white text-xs uppercase tracking-wider font-medium"
+                          >
+                            Switch to Booth Camera
+                          </button>
+                        </div>
                       </div>
                     )}
                     {!webcamReady && !webcamError && (
