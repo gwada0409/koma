@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { v4 as uuid } from 'uuid';
 import {
   AppSettings,
@@ -14,9 +14,8 @@ import {
 import { DB_PATH, ensureDataDirs, toRelativeDataUrl } from './paths.js';
 
 ensureDataDirs();
-export const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+export const db = new DatabaseSync(DB_PATH);
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
 export function initDatabase(): void {
   db.exec(`
@@ -106,7 +105,7 @@ function seedDefaults(): void {
     upsertSetting.run(k, v);
   }
 
-  const eventCount = (db.prepare('SELECT COUNT(*) as c FROM events').get() as { c: number }).c;
+  const eventCount = Number((db.prepare('SELECT COUNT(*) as c FROM events').get() as any)?.c ?? 0);
   if (eventCount === 0) {
     const now = new Date().toISOString();
     db.prepare(`
@@ -132,7 +131,7 @@ function seedDefaults(): void {
     );
   }
 
-  const templateCount = (db.prepare('SELECT COUNT(*) as c FROM templates').get() as { c: number }).c;
+  const templateCount = Number((db.prepare('SELECT COUNT(*) as c FROM templates').get() as any)?.c ?? 0);
   if (templateCount === 0) {
     const now = new Date().toISOString();
     const starterTemplates: Array<{
@@ -228,7 +227,7 @@ function seedDefaults(): void {
 
 // --- Settings ---
 export function getSettings(): AppSettings {
-  const rows = db.prepare('SELECT key, value FROM app_settings').all() as Array<{ key: string; value: string }>;
+  const rows = db.prepare('SELECT key, value FROM app_settings').all() as unknown as Array<{ key: string; value: string }>;
   const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   return {
     cameraAdapter: (map.cameraAdapter as AppSettings['cameraAdapter']) || 'mock',
@@ -345,11 +344,15 @@ export function updateEvent(id: string, patch: Partial<EventRecord>): EventRecor
 export function setActiveEvent(id: string): EventRecord | null {
   const existing = getEventById(id);
   if (!existing) return null;
-  const tx = db.transaction(() => {
+  db.exec('BEGIN');
+  try {
     db.prepare('UPDATE events SET is_active = 0').run();
     db.prepare('UPDATE events SET is_active = 1 WHERE id = ?').run(id);
-  });
-  tx();
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
   return getEventById(id);
 }
 
@@ -384,7 +387,7 @@ export function createTemplate(input: { name: string; paperType: PaperType; layo
   const id = uuid();
   const dims = PAPER_DIMENSIONS[input.paperType];
   const now = new Date().toISOString();
-  const maxOrder = (db.prepare('SELECT COALESCE(MAX(sort_order), -1) as m FROM templates').get() as { m: number }).m;
+  const maxOrder = Number((db.prepare('SELECT COALESCE(MAX(sort_order), -1) as m FROM templates').get() as any)?.m ?? -1);
   db.prepare(`
     INSERT INTO templates (id, name, paper_type, width_px, height_px, layout_json, enabled, sort_order, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -414,7 +417,7 @@ export function updateTemplate(id: string, patch: Partial<TemplateRecord>): Temp
 
 export function deleteTemplate(id: string): boolean {
   const res = db.prepare('DELETE FROM templates WHERE id = ?').run(id);
-  return res.changes > 0;
+  return Number(res.changes) > 0;
 }
 
 // --- Sessions & Shots ---
@@ -476,7 +479,7 @@ export function listSessions(eventId?: string): SessionRecord[] {
 }
 
 export function upsertShot(sessionId: string, slotIndex: number, rawImagePath: string): ShotRecord {
-  const existing = db.prepare('SELECT id FROM shots WHERE session_id = ? AND slot_index = ?').get(sessionId, slotIndex) as { id: string } | undefined;
+  const existing = db.prepare('SELECT id FROM shots WHERE session_id = ? AND slot_index = ?').get(sessionId, slotIndex) as unknown as { id: string } | undefined;
   const now = new Date().toISOString();
   if (existing) {
     db.prepare('UPDATE shots SET raw_image_path = ?, captured_at = ? WHERE id = ?').run(rawImagePath, now, existing.id);
@@ -536,6 +539,5 @@ export function recordPrintJob(sessionId: string, copies: number, printerName: s
 
 export function countSessionsToday(): number {
   const todayPrefix = new Date().toISOString().slice(0, 10);
-  const row = db.prepare('SELECT COUNT(*) as c FROM sessions WHERE created_at LIKE ?').get(`${todayPrefix}%`) as { c: number };
-  return row.c;
+  return Number((db.prepare('SELECT COUNT(*) as c FROM sessions WHERE created_at LIKE ?').get(`${todayPrefix}%`) as any)?.c ?? 0);
 }

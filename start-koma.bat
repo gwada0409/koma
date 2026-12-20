@@ -16,9 +16,12 @@ if not exist "node_modules" (
 if not exist "apps\web\dist\index.html" (
   echo [2/3] Building Koma web and server...
   call pnpm build
+) else if not exist "apps\server\dist\index.js" (
+  echo [2/3] Building Koma web and server...
+  call pnpm build
 )
 
 echo [3/3] Starting Koma Local Hub on port 3000...
-start "" http://localhost:3000/operator
+start "" /b cmd /c "timeout /t 2 /nobreak >nul & start http://localhost:3000/operator"
 call pnpm start
 pause

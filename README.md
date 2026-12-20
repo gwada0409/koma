@@ -6,7 +6,7 @@ A local-first, minimalist, event-rental **Self-Photobooth** powered by a **Windo
 
 ## Quick Start (Windows)
 
-1. Install **Node.js 20+** and **pnpm** (`npm install -g pnpm`).
+1. Install **Node.js 22.13+ (or 24+)** and **pnpm** (`npm install -g pnpm`).
 2. Double-click **`start-koma.bat`** (or run `pnpm install && pnpm build && pnpm start`).
 3. Your laptop automatically opens the **Operator Dashboard** at `http://localhost:3000/operator`.
 4. Connect your **iPad / Tablet** to the same Wi-Fi (or Windows Mobile Hotspot), go to **Hardware & Wi-Fi** in the Operator Dashboard, and scan the pairing QR code to open `/kiosk`.
@@ -41,6 +41,6 @@ Switch camera drivers anytime in **Operator → Hardware & Wi-Fi**:
 
 ## Project Structure
 * `packages/shared` — Shared TypeScript types, filter definitions, and paper dimensions (`4R` 1200×1800 px, `2×6` 600×1800 px @ 300 DPI)
-* `apps/server` — Node.js + Express + Socket.IO + SQLite (`better-sqlite3`) + `sharp` 300 DPI compositor + universal camera adapters + Windows silent printer
+* `apps/server` — Node.js + Express + Socket.IO + SQLite (built-in `node:sqlite`) + `sharp` 300 DPI compositor + universal camera adapters + Windows silent printer
 * `apps/web` — React + TypeScript + Tailwind CSS + `react-konva` Template Studio (`/kiosk` and `/operator`)
 * `data/` — Local SQLite database (`koma.db`), uploaded PNG frame overlays, and per-event photo folders (`data/events/<event-slug>/`)
