@@ -49,7 +49,30 @@ export const KioskPage: React.FC = () => {
   const [printError, setPrintError] = useState<string | null>(null);
   const [resetSeconds, setResetSeconds] = useState(20);
 
+  // Built-in device camera (browser getUserMedia) state
+  const [cameraModeOverride, setCameraModeOverride] = useState<'auto' | 'webcam' | 'server'>('auto');
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
+  const [webcamReady, setWebcamReady] = useState(false);
+  const [webcamError, setWebcamError] = useState<string | null>(null);
+
   const socketRef = useRef<Socket | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const useBuiltInCam =
+    cameraModeOverride === 'webcam' ||
+    (cameraModeOverride === 'auto' && boothState?.camera.adapter === 'webcam');
+
+  const stopWebcam = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setWebcamReady(false);
+  }, []);
 
   const loadData = useCallback(async () => {
     const [ev, tpls, st] = await Promise.all([
@@ -63,6 +86,7 @@ export const KioskPage: React.FC = () => {
   }, []);
 
   const resetToWelcome = useCallback(() => {
+    stopWebcam();
     setStep('welcome');
     setSelectedTemplate(null);
     setSession(null);
@@ -74,7 +98,7 @@ export const KioskPage: React.FC = () => {
     setPrintProgress(0);
     setPrintDone(false);
     setPrintError(null);
-  }, []);
+  }, [stopWebcam]);
 
   useEffect(() => {
     loadData();
@@ -96,6 +120,51 @@ export const KioskPage: React.FC = () => {
   useEffect(() => {
     socketRef.current?.emit('kiosk:step', step);
   }, [step]);
+
+  // Start/stop built-in device camera whenever on Capture screen in webcam mode
+  useEffect(() => {
+    if (step !== 'capture' || !useBuiltInCam || boothState?.paused) {
+      stopWebcam();
+      setWebcamError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setWebcamError(null);
+    setWebcamReady(false);
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setWebcamError('Built-in camera requires localhost or HTTPS in this browser.');
+      return;
+    }
+
+    navigator.mediaDevices
+      .getUserMedia({
+        video: { facingMode, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false
+      })
+      .then((stream) => {
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+        setWebcamReady(true);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setWebcamError(err?.message || 'Camera permission denied or no built-in camera found.');
+      });
+
+    return () => {
+      cancelled = true;
+      stopWebcam();
+    };
+  }, [step, useBuiltInCam, facingMode, boothState?.paused, stopWebcam]);
 
   // Auto-reset timer on Print & QR screen
   useEffect(() => {
@@ -125,6 +194,19 @@ export const KioskPage: React.FC = () => {
     setStep('capture');
   };
 
+  const captureFromWebcam = (): string | undefined => {
+    const video = videoRef.current;
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) return undefined;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return undefined;
+    // Save un-mirrored frame (matching real DSLR behavior)
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.92);
+  };
+
   const triggerCaptureSequence = async () => {
     if (!session || !selectedTemplate || capturing || countdown !== null) return;
     const totalSlots = selectedTemplate.layout.slots.length;
@@ -147,7 +229,8 @@ export const KioskPage: React.FC = () => {
     setTimeout(() => setFlashing(false), 450);
 
     try {
-      const res = await api.captureShot(session.id, targetSlot);
+      const webcamDataUrl = useBuiltInCam && webcamReady ? captureFromWebcam() : undefined;
+      const res = await api.captureShot(session.id, targetSlot, webcamDataUrl);
       setSession(res.session);
 
       if (retakeSlotIndex !== null) {
@@ -402,8 +485,8 @@ export const KioskPage: React.FC = () => {
 
           {/* 3. LIVE VIEW & CAPTURE */}
           {step === 'capture' && selectedTemplate && session && (
-            <main className="flex-1 flex flex-col max-w-5xl w-full mx-auto px-5 sm:px-8 pb-8 pt-2 gap-5">
-              <div className="flex items-center justify-between gap-3">
+            <main className="relative z-10 flex-1 flex flex-col max-w-5xl w-full mx-auto px-5 sm:px-8 pb-8 pt-2 gap-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <span
                     className="px-4 py-1.5 rounded-full text-xs font-medium tracking-wider uppercase"
@@ -417,29 +500,85 @@ export const KioskPage: React.FC = () => {
                     Look up toward the camera lens
                   </span>
                 </div>
-                <button
-                  onClick={() => {
-                    if (retakeSlotIndex !== null) {
-                      setRetakeSlotIndex(null);
-                      setStep('review');
-                    } else {
-                      setStep('templates');
-                    }
-                  }}
-                  className="px-4 py-2 rounded-full text-xs font-medium transition hover:opacity-80"
-                  style={{ border: '1px solid var(--k-border)', color: 'var(--k-ink)' }}
-                >
-                  {retakeSlotIndex !== null ? '← Back to Review' : 'Change Layout'}
-                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setCameraModeOverride(useBuiltInCam ? 'server' : 'webcam')}
+                    className="px-3.5 py-2 rounded-full text-xs font-medium transition hover:opacity-80"
+                    style={{
+                      backgroundColor: useBuiltInCam ? 'var(--k-surface-soft)' : 'transparent',
+                      border: '1px solid var(--k-border)',
+                      color: 'var(--k-ink)'
+                    }}
+                    title="Switch between this device's built-in camera and the booth server camera"
+                  >
+                    {useBuiltInCam ? 'Built-in Cam ●' : 'Use Built-in Cam'}
+                  </button>
+
+                  {useBuiltInCam && (
+                    <button
+                      onClick={() => setFacingMode((f) => (f === 'user' ? 'environment' : 'user'))}
+                      className="px-3 py-2 rounded-full text-xs font-medium transition hover:opacity-80"
+                      style={{ border: '1px solid var(--k-border)', color: 'var(--k-ink)' }}
+                      title="Switch front/back camera"
+                    >
+                      ⇄ Flip
+                    </button>
+                  )}
+
+                  <button
+                    onClick={() => {
+                      if (retakeSlotIndex !== null) {
+                        setRetakeSlotIndex(null);
+                        setStep('review');
+                      } else {
+                        setStep('templates');
+                      }
+                    }}
+                    className="px-4 py-2 rounded-full text-xs font-medium transition hover:opacity-80"
+                    style={{ border: '1px solid var(--k-border)', color: 'var(--k-ink)' }}
+                  >
+                    {retakeSlotIndex !== null ? '← Back to Review' : 'Change Layout'}
+                  </button>
+                </div>
               </div>
 
               {/* Studio Viewfinder */}
               <div className="relative flex-1 min-h-[360px] rounded-3xl overflow-hidden bg-[#181716] flex items-center justify-center shadow-sm">
-                <img
-                  src="/api/camera/live"
-                  alt="Mirrored Live View"
-                  className="w-full h-full object-cover -scale-x-100"
-                />
+                {useBuiltInCam ? (
+                  <>
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className={`w-full h-full object-cover ${facingMode === 'user' ? '-scale-x-100' : ''}`}
+                    />
+                    {webcamError && (
+                      <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center text-center px-6 gap-3 z-20 text-white">
+                        <div className="font-editorial text-xl">Built-in Camera Unavailable</div>
+                        <p className="text-xs text-white/75 max-w-sm">{webcamError}</p>
+                        <button
+                          onClick={() => setCameraModeOverride('server')}
+                          className="mt-1 px-5 py-2.5 rounded-full bg-white text-stone-900 text-xs uppercase tracking-wider font-medium"
+                        >
+                          Switch to Booth Camera
+                        </button>
+                      </div>
+                    )}
+                    {!webcamReady && !webcamError && (
+                      <div className="absolute inset-0 bg-black/60 flex items-center justify-center text-xs text-white/80 z-10">
+                        Starting built-in camera…
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <img
+                    src="/api/camera/live"
+                    alt="Mirrored Live View"
+                    className="w-full h-full object-cover -scale-x-100"
+                  />
+                )}
 
                 {/* Minimal Corner Brackets */}
                 <div className="pointer-events-none absolute inset-6">
@@ -452,7 +591,7 @@ export const KioskPage: React.FC = () => {
                 {/* Live Badge */}
                 <div className="absolute top-4 left-1/2 -translate-x-1/2 flex items-center gap-2 px-3.5 py-1 rounded-full bg-black/45 backdrop-blur-sm text-white/90 text-xs tracking-[0.16em] uppercase">
                   <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse" />
-                  Live Preview
+                  {useBuiltInCam ? 'Built-in Camera' : 'Live Preview'}
                 </div>
 
                 {/* Countdown Overlay */}

@@ -731,7 +731,12 @@ export const OperatorPage: React.FC = () => {
                           {
                             id: 'uvc',
                             title: 'HDMI Capture Card / Webcam (UVC)',
-                            desc: 'Universal plug-and-play for any camera with HDMI capture card or webcam.'
+                            desc: 'Universal plug-and-play for any camera with HDMI capture card or USB webcam via FFmpeg.'
+                          },
+                          {
+                            id: 'webcam',
+                            title: 'Built-in Device Camera (Browser Webcam)',
+                            desc: 'Use the laptop or tablet built-in camera directly in the Kiosk — ideal for instant testing without extra drivers.'
                           },
                           {
                             id: 'mock',

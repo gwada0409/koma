@@ -61,10 +61,10 @@ export const api = {
     jsonFetch<SessionRecord[]>(`/api/sessions${eventId ? `?eventId=${encodeURIComponent(eventId)}` : ''}`),
   createSession: (templateId: string) =>
     jsonFetch<SessionRecord>('/api/sessions', { method: 'POST', body: JSON.stringify({ templateId }) }),
-  captureShot: (sessionId: string, slotIndex: number) =>
+  captureShot: (sessionId: string, slotIndex: number, imageDataUrl?: string) =>
     jsonFetch<{ shot: any; session: SessionRecord }>(`/api/sessions/${sessionId}/capture`, {
       method: 'POST',
-      body: JSON.stringify({ slotIndex })
+      body: JSON.stringify(imageDataUrl ? { slotIndex, imageDataUrl } : { slotIndex })
     }),
   renderSession: (sessionId: string, filterId: FilterId) =>
     jsonFetch<SessionRecord>(`/api/sessions/${sessionId}/render`, {

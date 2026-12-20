@@ -6,7 +6,7 @@ export type KioskFontStyle = 'editorial' | 'modern' | 'minimal';
 
 export type PaperType = '4r_portrait' | '4r_landscape' | 'strip_2x6';
 
-export type CameraAdapterId = 'digicamcontrol' | 'uvc' | 'mock';
+export type CameraAdapterId = 'digicamcontrol' | 'uvc' | 'webcam' | 'mock';
 
 export type FilterId = 'natural' | 'noir' | 'warm' | 'cool' | 'film' | 'soft';
 

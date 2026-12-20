@@ -281,7 +281,16 @@ app.post('/api/sessions/:id/capture', async (req, res) => {
     const eventDir = getEventDir(event.slug);
     const shotFile = path.join(eventDir, `session-${session.id}-slot-${slotIndex}-${Date.now()}.jpg`);
 
-    await cameraManager.capturePhoto(shotFile);
+    if (typeof req.body.imageDataUrl === 'string' && req.body.imageDataUrl.startsWith('data:image/')) {
+      const base64Part = req.body.imageDataUrl.split(',')[1];
+      if (!base64Part) {
+        return res.status(400).json({ error: 'Invalid imageDataUrl payload' });
+      }
+      const imgBuffer = Buffer.from(base64Part, 'base64');
+      await fs.promises.writeFile(shotFile, imgBuffer);
+    } else {
+      await cameraManager.capturePhoto(shotFile);
+    }
     const shot = upsertShot(session.id, slotIndex, shotFile);
     const updatedSession = getSessionById(session.id);
     res.json({ shot, session: updatedSession });

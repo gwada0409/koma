@@ -8,6 +8,7 @@ import { UvcCaptureAdapter } from './uvcAdapter.js';
 class CameraManager {
   private adapter: CameraAdapter = new MockCameraAdapter();
   private mockFallback = new MockCameraAdapter();
+  private activeId: CameraAdapterId = 'mock';
 
   configureFromSettings(): void {
     const settings = getSettings();
@@ -15,6 +16,7 @@ class CameraManager {
   }
 
   setAdapter(id: CameraAdapterId, digiUrl?: string, uvcDevice?: string): void {
+    this.activeId = id;
     if (id === 'digicamcontrol') {
       this.adapter = new DigiCamControlAdapter(digiUrl);
     } else if (id === 'uvc') {
@@ -25,6 +27,13 @@ class CameraManager {
   }
 
   async getStatus(): Promise<CameraStatus> {
+    if (this.activeId === 'webcam') {
+      return {
+        connected: true,
+        adapter: 'webcam',
+        model: 'Built-in Device Camera (Browser)'
+      };
+    }
     return this.adapter.getStatus();
   }
 
